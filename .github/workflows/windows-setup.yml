@@ -1,0 +1,104 @@
+name: Verify Windows setup revision
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Publish tested Windows Setup 0.2.1 without changing the app update channel
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-2022
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Build Windows client and installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory dist,staging
+          $env:CGO_ENABLED = "0"
+          go build -trimpath -o staging/afterglow.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Smoke server build failed' }
+          Push-Location desktop
+          try {
+            npm ci
+            if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+            npm test
+            if ($LASTEXITCODE -ne 0) { throw 'Native client unit tests failed' }
+            npm run package:win
+            if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
+          } finally { Pop-Location }
+          $clientDir=(Resolve-Path .\desktop\out\Afterglow-win32-x64).Path
+          $setup="$PWD\dist\Afterglow-Setup-v0.2.1-windows-amd64.exe"
+          $compiler="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (!(Test-Path $compiler)) { throw 'NSIS was not found' }
+          & $compiler "/DCLIENT_DIR=$clientDir" "/DOUTFILE_PATH=$setup" .\installer\windows.nsi
+          if ($LASTEXITCODE -ne 0 -or !(Test-Path $setup)) { throw 'NSIS compile failed' }
+      - name: Verify the interactive shortcut choice and installed Windows shortcuts
+        shell: powershell
+        run: |
+          $ErrorActionPreference='Stop'
+          .\installer\test-shortcuts.ps1 -Setup .\dist\Afterglow-Setup-v0.2.1-windows-amd64.exe
+      - name: Connect the installed client to a real Afterglow server
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:AG_TEST_DESKTOP="$env:LOCALAPPDATA\Programs\Afterglow Watch\client\Afterglow.exe"
+          $env:AG_TEST_SERVER='http://127.0.0.1:18124'
+          $server=Start-Process .\staging\afterglow.exe -ArgumentList '--listen','127.0.0.1:18124' -PassThru
+          try {
+            $r=$null
+            for($i=0; $i -lt 12 -and $null -eq $r; $i++) {
+              try { $r=Invoke-WebRequest -UseBasicParsing -TimeoutSec 3 "$env:AG_TEST_SERVER/api/config" } catch { Start-Sleep -Milliseconds 400 }
+            }
+            if ($null -eq $r -or $r.StatusCode -ne 200) { throw 'Smoke server did not start' }
+            Push-Location desktop
+            try {
+              npm run test:native
+              if ($LASTEXITCODE -ne 0) { throw 'Installed Windows client failed smoke' }
+            } finally { Pop-Location }
+          } finally {
+            if (!$server.HasExited) { Stop-Process -Id $server.Id }
+          }
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: afterglow-windows-setup
+          path: dist/Afterglow-Setup-v0.2.1-windows-amd64.exe
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: afterglow-windows-setup
+          path: dist
+      - name: Publish the tested installer without changing Latest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$BUILD_SHA"
+          cd dist
+          file=Afterglow-Setup-v0.2.1-windows-amd64.exe
+          test -s "$file"
+          sha256sum "$file" > SHA256SUMS.txt
+          gh release create windows-setup-v0.2.1 --target "$BUILD_SHA" --latest=false --title "Afterglow Windows Setup 0.2.1" --notes "Windows installer-only update for the Afterglow Watch 0.2.0 app. On Choose shortcuts, Create a desktop shortcut is selected by default; the Start menu shortcut is always installed. Setup remembers the desktop choice on reinstall. The Linux server and Android versions are unchanged." "$file" SHA256SUMS.txt

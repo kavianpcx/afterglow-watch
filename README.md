@@ -109,11 +109,21 @@ For browser-compatible MP4/WebM files, no extra server software is required. For
 
 [Full illustrated Linux guide and deployment notes](docs/linux-server.md)
 
-## Start a movie night
+## Connect the client (step by step)
 
-1. In the app, paste the URL your server printed. Add a display name if you like and click **Connect**. On a Shared server, create a room or enter its code.
-2. The host chooses or drops a video, waits for it to be ready, and presses **Play**.
-3. Guests stream the video from the server. Play, pause, and seeking sync; volume stays local.
+1. **Start Afterglow on Linux first.** Leave its terminal open and find the line that says `CONNECT URL:`.
+2. **Copy only the address.** For example, from `CONNECT URL: https://watch.example.com/`, copy `https://watch.example.com/`. Use the real address printed by **your** server, including its scheme and any port. Do not copy the command, the label `CONNECT URL:`, a password, or a room code into the address box.
+3. **Open the Afterglow Watch client on the device you will watch from.** On Windows, search for **Afterglow Watch** in Start or use its Desktop shortcut if installed. Paste the address into **Server address**, optionally enter a display name, then click **Connect**. In the browser version, open the same address.
+4. **Follow the room mode on that server.** In **Direct**, the native client enters the same screening room automatically; the web client shows **Join watch party**. In **Shared**, the host chooses **Create room** and shares the room code **as well as** the server URL. The friend puts the URL in **Server address** first, then enters the code in **Room code** and chooses **Join room**.
+5. The host chooses or drops a video, waits for it to be ready, and presses **Play**. Guests stream the video from the server. Play, pause, and seeking sync; volume stays local.
+
+| What the server prints | What to enter in the client | Where it works |
+| --- | --- | --- |
+| `CONNECT URL: http://127.0.0.1:8080/` | `http://127.0.0.1:8080/` | Only on the computer running the server |
+| `CONNECT URL: http://192.168.1.20:8080/` | `http://192.168.1.20:8080/` | On the same trusted LAN, using the server’s actual private IP |
+| `CONNECT URL: https://watch.example.com/` | Your actual `https://…/` address | On a different network, once your DNS, HTTPS proxy and access rules are working |
+
+**Renting a Linux server?** The first address the app prints with its default options is local to the rented machine, not your home computer. Follow [the HTTPS instructions above](#3-choose-how-other-devices-will-reach-it) and start Afterglow with `--public-url https://YOUR-DOMAIN`. Use that printed HTTPS address in your client. Before sending it to friends, open the same URL on a device on a different network. If the Afterglow page does not load there, fix the server reachability, DNS or TLS first; entering a room code will not resolve a connection failure.
 
 ![Native desktop client with custom window controls and Server URL entry](docs/desktop-connect.webp)
 
