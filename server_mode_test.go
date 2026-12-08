@@ -97,3 +97,65 @@ func TestRoomMenuKeepsAdvertisedAddressAndRejectsBadMode(t *testing.T) {
 		}
 	}
 }
+
+func TestDirectRejectsManualAdmissionAndKeepsActivePlayback(t *testing.T) {
+	s := newServer(t.TempDir(), 1024, false)
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	host, guest, outsider := client(t), client(t), client(t)
+	direct := directTest(t, host, ts.URL, "Director", 201)
+	directTest(t, guest, ts.URL, "Viewer", 200)
+	p := "/api/rooms/" + direct.Code
+	payload := []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2")
+	m := decode[movie](t, call(t, host, ts.URL, "PUT", p+"/media", map[string]string{"Content-Type": "video/mp4"}, payload, 201))
+	call(t, guest, ts.URL, "POST", p+"/control", jsonHeaders(ts.URL), []byte(`{"action":"play","position":11,"version":1}`), 200)
+	state := func() testState {
+		return decode[testState](t, call(t, guest, ts.URL, "GET", p+"/state", nil, nil, 200))
+	}
+	before := state()
+	if !before.Playback.Playing || before.Playback.Position != 11 {
+		t.Fatal("could not establish active Direct playback")
+	}
+	// The second path uses the real internal room ID, not a malformed code.
+	// Even an existing member cannot use that route as a manual invitation.
+	for _, actor := range []*http.Client{host, outsider} {
+		for _, path := range []string{"/api/rooms", p + "/join"} {
+			body := call(t, actor, ts.URL, "POST", path, jsonHeaders(ts.URL), []byte(`{"name":"Manual entry"}`), 409).body
+			if !strings.Contains(string(body), "Connect using the server URL") {
+				t.Fatalf("misleading Direct admission error: %s", body)
+			}
+		}
+	}
+	var menu bytes.Buffer
+	s.runConsole(strings.NewReader("more\n2\n"), &menu, ts.URL+"/")
+	if !strings.Contains(menu.String(), "rooms are still active") || s.activeMode() != modeDirect {
+		t.Fatalf("interactive mode interrupted a Direct room: %s", menu.String())
+	}
+	after := state()
+	if after.Playback != before.Playback || after.Media == nil || after.Media.Version != m.Version || len(after.Members) != 2 {
+		t.Fatalf("rejected admission or switching changed live room: before=%+v after=%+v", before, after)
+	}
+	if part := call(t, guest, ts.URL, "GET", m.URL, map[string]string{"Range": "bytes=4-7"}, nil, 206); string(part.body) != "ftyp" {
+		t.Fatal("active video range changed after rejected operations")
+	}
+	call(t, host, ts.URL, "POST", p+"/leave", nil, nil, 200)
+	call(t, guest, ts.URL, "POST", p+"/leave", nil, nil, 200)
+	if err := s.switchMode(modeShared); err != nil {
+		t.Fatal(err)
+	}
+	// A stale internal ID or a former Shared invite never joins a new room.
+	call(t, outsider, ts.URL, "POST", p+"/join", jsonHeaders(ts.URL), []byte(`{"name":"Expired Direct"}`), 404)
+	shared := admit(t, host, ts.URL, "", "New screening")
+	admit(t, guest, ts.URL, shared.Code, "Shared viewer")
+	q := "/api/rooms/" + shared.Code
+	call(t, host, ts.URL, "POST", q+"/leave", nil, nil, 200)
+	call(t, guest, ts.URL, "POST", q+"/leave", nil, nil, 200)
+	if err := s.switchMode(modeDirect); err != nil {
+		t.Fatal(err)
+	}
+	call(t, outsider, ts.URL, "POST", q+"/join", jsonHeaders(ts.URL), []byte(`{"name":"Old Shared code"}`), 409)
+	if err := s.switchMode(modeShared); err != nil {
+		t.Fatal(err)
+	}
+	call(t, outsider, ts.URL, "POST", q+"/join", jsonHeaders(ts.URL), []byte(`{"name":"Old Shared code"}`), 404)
+}

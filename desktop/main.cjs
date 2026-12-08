@@ -1,11 +1,12 @@
 'use strict';
-const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu} = require('electron');
+const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, screen} = require('electron');
 const {join} = require('node:path');
 const {pathToFileURL} = require('node:url');
 const {randomUUID} = require('node:crypto');
 const {allowedNavigation, serverOrigin} = require('./origin.cjs');
 
 const TITLE_HEIGHT = 58;
+const mac = process.platform === 'darwin';
 const maxWait = 15_000;
 const shellPath = join(__dirname, 'shell', 'index.html');
 const shellURL = pathToFileURL(shellPath).href;
@@ -138,9 +139,12 @@ ipcMain.handle('ag:window', (event, action)=>{
 });
 
 function createWindow() {
+  const size=mac ? screen.getPrimaryDisplay().workAreaSize : null;
   window=new BrowserWindow({
     title:'Afterglow', icon:join(__dirname,'shell','mark.png'),
-    width:1280, height:850, minWidth:520, minHeight:420, show:false,
+    width:size ? Math.min(1280,Math.max(520,size.width-50)) : 1280,
+    height:size ? Math.min(850,Math.max(420,size.height-50)) : 850,
+    minWidth:520, minHeight:420, show:false,
     frame:false, thickFrame:true, backgroundColor:'#100c12',
     webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,navigateOnDragDrop:false,devTools:!app.isPackaged}
@@ -161,5 +165,19 @@ function createWindow() {
   window.once('closed', ()=>{window=null;});
   void window.loadFile(shellPath);
 }
-app.whenReady().then(()=>{ Menu.setApplicationMenu(null); createWindow(); });
-app.on('window-all-closed',()=>app.quit());
+function showWindow() {
+  if (!app.isReady()) return;
+  if (!window || window.isDestroyed()) {createWindow(); return;}
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+app.whenReady().then(()=>{
+  // Preserve the system app menu and the standard macOS edit accelerators.
+  Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([
+    {role:'appMenu'}, {role:'editMenu'}, {role:'windowMenu'}
+  ]) : null);
+  showWindow();
+});
+app.on('activate',()=>{if(mac)showWindow();});
+app.on('window-all-closed',()=>{if(!mac)app.quit();});

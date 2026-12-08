@@ -10,7 +10,7 @@ let skipDeltas=[],skipping=false;
 let messageIDs='', memberIDs='', dragDepth=0, lastRevision=null;
 const locationParams=new URL(location.href).searchParams;
 const rawInvite=(locationParams.get('room')||'').trim().toUpperCase();
-const invited=codePattern.test(rawInvite)?rawInvite:'';
+const linkedCode=codePattern.test(rawInvite)?rawInvite:'';
 const nativeEntry=locationParams.get('connect')==='1';
 const directTypes=new Set(['mp4','webm']);
 let config={mode:'checking',directAllowed:false,serverURL:null,extensions:['mp4','webm'],conversion:false,maxUploadBytes:null};
@@ -63,39 +63,52 @@ async function loadConfig(){
   paintFormats();
 }
 function renderLobby(){
-  const shared=config.mode==='shared'&&!invited;
+  const shared=config.mode==='shared',direct=config.mode==='direct',available=shared||config.directAllowed;
+  $('roomForm').hidden=!available;
   $('sharedEntry').hidden=!shared;
-  $('enter').hidden=shared||config.mode==='failed'&&!invited;
-  $('enter').disabled=entering||initializing||(!invited&&!config.directAllowed);
-  $('retryConfig').hidden=config.mode!=='failed';
-  $('advancedLobby').hidden=config.mode!=='direct'||nativeEntry||Boolean(invited);
-  if(invited){
-    $('joinTitle').textContent='Open your room invite';
-    $('joinHint').textContent='Pick a name to join this private screening.';
-  }else if(shared){
+  $('enter').hidden=!direct;
+  $('enter').disabled=entering||initializing||!config.directAllowed;
+  $('retryConfig').hidden=config.mode!=='failed'&&!(direct&&!config.directAllowed);
+  if(shared){
     $('joinTitle').textContent='Choose a screening room';
-    $('joinHint').textContent='This is a shared server. Create a private room, or enter a code from a friend.';
-  }else if(config.mode==='direct'){
+    $('joinHint').textContent='Create a private room, or enter a code from a friend on this server.';
+  }else if(direct&&config.directAllowed){
     $('joinTitle').textContent='Join the screening';
-    $('joinHint').textContent='Pick a name and enter. No room code needed.';
+    $('joinHint').textContent='Enter this server’s screening with an optional display name.';
   }else{
     $('joinTitle').textContent='Connect to the screening';
-    $('joinHint').textContent=config.mode==='failed'?'Confirm the server address and try again.':'Checking how this Afterglow server welcomes guests.';
+    $('joinHint').textContent=initializing?'Checking how this Afterglow server welcomes guests.':'Confirm the server address and try again.';
   }
 }
-async function initialize(){
-  if(initializing||session)return;initializing=true;config.mode='checking';notice('');renderLobby();
+async function initialize({autoConnect=nativeEntry}={}){
+  if(initializing||session||entering)return;
+  initializing=true;config.mode='checking';config.directAllowed=false;notice('');status('Checking server…','retry');renderLobby();
   try{await loadConfig();}
   catch(err){config.mode='failed';config.directAllowed=false;notice(errorText(err));}
   finally{initializing=false;renderLobby();}
+  if(config.mode==='failed'){status('Not connected','offline');return;}
+  if(config.mode==='direct'){
+    // A code-bearing link is never an alternate way into a Direct server.
+    $('joinCode').value='';$('codeHelp').hidden=true;
+    history.replaceState(null,'',lobbyURL());
+  }else if(linkedCode&&!$('joinCode').value){
+    $('joinCode').value=linkedCode;
+    $('codeHelp').textContent='This link filled in the room code. Confirm the code and select Join room.';
+    $('codeHelp').hidden=false;
+  }
   try{
     const prior=JSON.parse(stored(roomKey));
-    if(prior&&(invited?prior.code===invited&&!prior.defaultRoom:config.directAllowed&&prior.defaultRoom===true))applyMembership(prior);
+    if(prior&&(config.mode==='shared'?linkedCode&&prior.code===linkedCode&&!prior.defaultRoom:config.directAllowed&&prior.defaultRoom===true))applyMembership(prior);
   }catch{save(roomKey,null);}
   if(session)return;
-  if(nativeEntry&&!invited&&config.directAllowed)enterRoom('/api/connect',true);
-  else if(config.mode==='direct'&&!invited&&!config.directAllowed)notice('Ask your host for this server’s configured CONNECT URL.');
-  else if(rawInvite&&!invited&&config.mode!=='failed')notice('This room link is invalid. Use a valid invite or choose a room below.');
+  if(config.mode==='direct'&&!config.directAllowed){
+    status('Address unavailable','offline');
+    notice('This address is not enabled for Direct joining. Ask your host for their exact CONNECT URL.');
+    return;
+  }
+  status('Self-hosted');
+  if(config.mode==='shared'&&rawInvite&&!linkedCode)notice('This invite has an invalid code. Enter a valid code or create a room.');
+  if(autoConnect&&config.directAllowed)enterRoom('/api/connect',true);
 }
 const stored=(key)=>{try{return sessionStorage.getItem(key);}catch{return null;}};
 const save=(key,value)=>{try{if(value==null)sessionStorage.removeItem(key);else sessionStorage.setItem(key,value);}catch{}};
@@ -108,18 +121,18 @@ const errorText=e=>(e instanceof TypeError||e.name==='TimeoutError'||e.name==='A
 async function request(url,method='GET',body,signal){
   const res=await fetch(url,{method,signal:signal||AbortSignal.timeout(7000),credentials:'same-origin',cache:'no-store',headers:body!==undefined?{'Content-Type':'application/json'}:{},body:body===undefined?undefined:JSON.stringify(body)});
   const payload=await res.json().catch(()=>({}));
-  if(!res.ok){const e=new Error(payload.error||'Server request failed ('+res.status+').');e.status=res.status;throw e;}
+  if(!res.ok){const e=new Error(typeof payload.error==='string'&&payload.error?payload.error:'Server request failed ('+res.status+').');e.status=res.status;throw e;}
   return payload;
 }
 function applyMembership(joined){
-  if(!joined||!codePattern.test(joined.code)||typeof joined.name!=='string') throw Error('This server returned an invalid room.');
+  if(!joined||!codePattern.test(joined.code)||typeof joined.name!=='string'||(joined.defaultRoom?config.mode!=='direct':config.mode!=='shared'))throw Error('This server returned a room that does not match its configured mode.');
   epoch++; session=joined; snapshot=null; mediaVersion=null; sampled=false; lastRevision=null; blocked=false; messageIDs=''; memberIDs='';
   save(roomKey,JSON.stringify(sessionRecord()));save(nameKey,joined.name);
   $('lobby').hidden=true;$('room').hidden=false;$('roomMode').textContent=joined.defaultRoom?'SERVER ROOM':'PRIVATE ROOM';$('userLabel').textContent=joined.name+(joined.host?' · Host':'');
-  $('inviteFallback').hidden=true;$('roomShare').hidden=joined.defaultRoom;
+  $('inviteFallback').hidden=true;$('inviteValue').value='';
+  $('roomShare').hidden=joined.defaultRoom;
   $('actualRoomCode').textContent=joined.defaultRoom?'':joined.code;
-  $('inviteLabel').textContent=joined.defaultRoom||config.mode==='shared'?'Copy server URL':'Copy invite';
-  $('roomShareHint').textContent=config.mode==='shared'?'Send this code and the server URL to your friends.':'Send this code with the server address, or share your room invite.';
+  input.value='';emojiOpen(false);
   $('optimize').checked=false;paintFormats();
   $('pickHero').hidden=!joined.host;$('pick').hidden=true;$('placeholder').hidden=false;$('controls').hidden=true;
   $('emptyTitle').textContent=joined.host?'Bring a film to the room':'Nothing on screen yet';
@@ -134,10 +147,12 @@ function depart(message=''){
   video.pause();video.removeAttribute('src');video.load();
   $('autoplay').hidden=true;$('uploadBox').hidden=true;$('room').hidden=true;$('lobby').hidden=false;
   $('roomNotice').textContent='';$('lobbyNotice').textContent=message;
+  input.value='';emojiOpen(false);$('inviteValue').value='';$('actualRoomCode').textContent='';
   $('memberCount').textContent='0';$('members').replaceChildren();$('chatLog').replaceChildren();
   $('mediaTitle').textContent='No film queued';$('playStatus').textContent='Waiting for video';$('sceneHint').textContent='Invite your friends while you get settled.';
   document.title='Afterglow • Watch together';$('name').value=stored(nameKey)||'';
-  history.replaceState(null,'',lobbyURL(invited));status('Self-hosted');$('name').focus();
+  history.replaceState(null,'',lobbyURL());status('Self-hosted');$('name').focus();
+  if(config.mode==='shared'){$('joinCode').value='';$('codeHelp').hidden=true;$('joinCode').removeAttribute('aria-invalid');}
 }
 async function poll(which){
   if(which!==epoch||!session)return;
@@ -290,39 +305,54 @@ async function flushSkips(){
   try{if(!await control('seek',position)&&which===epoch)skipDeltas=[];}
   finally{if(which===epoch){skipping=false;queueMicrotask(flushSkips);}}
 }
-async function enterRoom(endpoint,defaultRoom){
-  if(entering||session||initializing||defaultRoom&&!config.directAllowed)return;
-  entering=true;
-  const buttons=['enter','joinShared','createShared','createPrivate'].map($);
+async function enterRoom(endpoint,defaultRoom,codeField=null){
+  if(entering||session||initializing||(defaultRoom?!config.directAllowed:config.mode!=='shared'))return;
+  entering=true;let refreshMode=false;
+  const buttons=['enter','joinShared','createShared'].map($);
   buttons.forEach(button=>button.disabled=true);notice('Connecting…');
   try{
     const result=await request(endpoint,'POST',{name:$('name').value.trim()});
     applyMembership({...result,defaultRoom});$('invite').focus();
-  }catch(err){notice(errorText(err));}
-  finally{entering=false;buttons.forEach(button=>button.disabled=false);renderLobby();}
+  }catch(err){
+    refreshMode=err.status===409;
+    if(codeField&&[400,404,410].includes(err.status)){
+      codeField.setAttribute('aria-invalid','true');codeField.focus();
+    }
+    notice(errorText(err));
+  }finally{entering=false;buttons.forEach(button=>button.disabled=false);renderLobby();}
+  if(refreshMode)await initialize({autoConnect:false});
 }
 $('roomForm').addEventListener('submit',e=>{
   e.preventDefault();
-  if(invited){enterRoom('/api/rooms/'+encodeURIComponent(invited)+'/join',false);return;}
-  if(config.mode!=='shared'){enterRoom('/api/connect',true);return;}
+  if(config.mode==='direct'){enterRoom('/api/connect',true);return;}
+  if(config.mode!=='shared')return;
   const field=$('joinCode'),code=field.value.trim().toUpperCase();
   if(!codePattern.test(code)){
     field.setAttribute('aria-invalid','true');notice('Enter the 13-character room code your friend shared.');field.focus();return;
   }
-  field.removeAttribute('aria-invalid');
-  enterRoom('/api/rooms/'+encodeURIComponent(code)+'/join',false);
+  field.value=code;field.removeAttribute('aria-invalid');
+  enterRoom('/api/rooms/'+encodeURIComponent(code)+'/join',false,field);
 });
-$('joinCode').addEventListener('input',()=>{$('joinCode').removeAttribute('aria-invalid');});
-$('joinCode').addEventListener('keydown',e=>{
-  if(e.key==='Enter'&&!e.isComposing){e.preventDefault();if(!$('joinShared').disabled)$('roomForm').requestSubmit($('joinShared'));}
+$('joinCode').addEventListener('input',()=>{$('joinCode').removeAttribute('aria-invalid');$('codeHelp').hidden=true;});
+for(const id of ['joinCode','name'])$(id).addEventListener('keydown',e=>{
+  if(config.mode!=='shared'||e.key!=='Enter'||e.isComposing)return;
+  e.preventDefault();if($('joinShared').disabled)return;
+  if(id==='name'&&!$('joinCode').value.trim())$('joinCode').focus();
+  else $('roomForm').requestSubmit($('joinShared'));
 });
 $('createShared').addEventListener('click',()=>enterRoom('/api/rooms',false));
-$('createPrivate').addEventListener('click',()=>enterRoom('/api/rooms',false));
-$('retryConfig').addEventListener('click',initialize);
-$('serverForm').addEventListener('submit',e=>{
+$('retryConfig').addEventListener('click',()=>initialize());
+$('serverURL').addEventListener('input',()=>{$('serverURL').removeAttribute('aria-invalid');});
+$('serverForm').addEventListener('submit',async e=>{
   e.preventDefault();
-  try{const u=safeServerURL($('serverURL').value.trim());if(u.origin!==location.origin)location.assign(u.href);else $('name').focus();}
-  catch(err){notice(err instanceof TypeError?'Enter a valid server address such as https://watch.example.com.':err.message);}
+  try{
+    const u=safeServerURL($('serverURL').value.trim());$('serverURL').removeAttribute('aria-invalid');
+    if(u.origin!==location.origin)location.assign(u.href);
+    else {await initialize({autoConnect:false});if(!$('roomForm').hidden)$('name').focus();}
+  }catch(err){
+    $('serverURL').setAttribute('aria-invalid','true');$('serverURL').focus();
+    notice(err instanceof TypeError?'Enter a valid server address such as https://watch.example.com.':err.message);
+  }
 });
 function canonicalURL(){
   const named=session?.serverURL||config.serverURL;
@@ -339,13 +369,10 @@ async function copyShare(value,feedback,fallbackLabel){
 }
 $('invite').addEventListener('click',()=>{
   if(!session)return;
-  const link=canonicalURL();
-  const legacyInvite=!session.defaultRoom&&config.mode!=='shared';
-  if(legacyInvite)link.searchParams.set('room',session.code);
-  copyShare(link.href,legacyInvite?'Room invite copied.':'Server URL copied.','Copy this '+(legacyInvite?'room invite':'server URL'));
+  copyShare(canonicalURL().href,'Server URL copied.','Copy this server URL');
 });
 $('copyCode').addEventListener('click',()=>{
-  if(session&&!session.defaultRoom)copyShare(session.code,'Room code copied.','Copy this room code');
+  if(session&&config.mode==='shared'&&!session.defaultRoom)copyShare(session.code,'Room code copied.','Copy this room code');
 });
 $('leave').addEventListener('click',async ()=>{
   if(!session)return;const which=epoch;$('leave').disabled=true;
@@ -462,7 +489,7 @@ $('name').value=stored(nameKey)||'';
 if(nativeEntry){
   const supplied=(new URLSearchParams(location.hash.slice(1)).get('name')||'').trim();
   if(supplied&&supplied.length<=24&&!/[\u0000-\u001f\u007f-\u009f]/.test(supplied))$('name').value=supplied;
-  if(location.hash)history.replaceState(null,'',lobbyURL(invited));
+  if(location.hash){const current=new URL(location.href);current.hash='';history.replaceState(null,'',current);}
 }
 $('serverBadge').textContent=location.host;
 $('serverSwitch').hidden=nativeEntry;

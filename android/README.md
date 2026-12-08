@@ -25,3 +25,13 @@ bash android/smoke.sh dist/afterglow-client-v0.2.0-android-preview.apk 18124
 ```
 
 For repeat preview upgrades, set `AFTERGLOW_ANDROID_PREVIEW_KEYSTORE` to an existing preview PKCS12 keystore (alias afterglowpreview, conventional preview password). Keep it out of the repo. For production, `bash android/build.sh release "$PWD/dist"` requires `AFTERGLOW_ANDROID_KEYSTORE`, `AFTERGLOW_ANDROID_KEY_ALIAS`, `AFTERGLOW_ANDROID_KEYSTORE_PASSWORD`, `AFTERGLOW_ANDROID_KEY_PASSWORD`, and the separately pinned `AFTERGLOW_ANDROID_CERT_SHA256`. Set these securely, never commit them. Only ship a production APK signed with the same maintainer-owned release certificate across updates.
+
+### Regression against the exact published preview
+
+The v0.2.0 APK is compatible with a server supporting Direct and Shared modes; there is no need to uninstall or re-sign it to test the updated server. Run two **disposable** local server processes, one with `--room-mode direct --listen 127.0.0.1:18124` and one with `--room-mode shared --listen 127.0.0.1:18125`. Run the following against a booted emulator, not a physical device:
+
+```bash
+bash android/smoke-modes.sh afterglow-client-v0.2.0-android-preview.apk 18124 18125
+```
+
+The smoke pins the published APK checksum, installs it unchanged, and checks both mode flows through the normal native launcher. An independent HTTP client uses the Android-visible Shared code to join and send chat, then a fresh Android profile joins the same room through the APK’s code-entry form. Optionally add an H.264/AAC MP4 generated from the project’s demo fixture as the fourth argument; with that file the smoke also checks the actual decoder and shared play/pause flow in Direct mode. The test clears only the Afterglow preview data on the disposable emulator.

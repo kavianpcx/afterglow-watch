@@ -91,8 +91,17 @@ func admit(t *testing.T, c *http.Client, base, code, name string) identity {
 	return got
 }
 
+func newSharedServer(t *testing.T, limit int64, secure bool) *watchServer {
+	t.Helper()
+	s := newServer(t.TempDir(), limit, secure)
+	if err := s.switchMode(modeShared); err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
 func TestTwoViewersPlaybackChatAndRanges(t *testing.T) {
-	s := newServer(t.TempDir(), 1024, false)
+	s := newSharedServer(t, 1024, false)
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	a, b, visitor := client(t), client(t), client(t)
@@ -179,7 +188,7 @@ func TestTwoViewersPlaybackChatAndRanges(t *testing.T) {
 	}
 }
 func TestMalformedAndForeignRequestsDoNotMutateRoom(t *testing.T) {
-	s := newServer(t.TempDir(), 32, false)
+	s := newSharedServer(t, 32, false)
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	a := client(t)
@@ -205,7 +214,7 @@ func TestMalformedAndForeignRequestsDoNotMutateRoom(t *testing.T) {
 }
 
 func TestExpiredRoomAndMediaCleanup(t *testing.T) {
-	s := newServer(t.TempDir(), 1024, false)
+	s := newSharedServer(t, 1024, false)
 	fake := time.Unix(1740000000, 0)
 	s.now = func() time.Time { return fake }
 	ts := httptest.NewServer(s)
@@ -223,7 +232,7 @@ func TestExpiredRoomAndMediaCleanup(t *testing.T) {
 }
 
 func TestMediaRangeAndReplacementConcurrent(t *testing.T) {
-	s := newServer(t.TempDir(), 1024, false)
+	s := newSharedServer(t, 1024, false)
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	a, b := client(t), client(t)
@@ -268,7 +277,7 @@ func TestMediaRangeAndReplacementConcurrent(t *testing.T) {
 }
 
 func TestSecureCookieAndForwardedOrigin(t *testing.T) {
-	s := newServer(t.TempDir(), 1024, true)
+	s := newSharedServer(t, 1024, true)
 	run := func(host, origin, forwarded string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("POST", "http://"+host+"/api/rooms", strings.NewReader(`{"name":"Director"}`))
 		for k, v := range jsonHeaders(origin) {
@@ -292,7 +301,7 @@ func TestSecureCookieAndForwardedOrigin(t *testing.T) {
 }
 
 func TestUploadCannotCommitAfterHostLeaves(t *testing.T) {
-	s := newServer(t.TempDir(), 1024, false)
+	s := newSharedServer(t, 1024, false)
 	ts := httptest.NewServer(s)
 	defer ts.Close()
 	a, b := client(t), client(t)

@@ -43,3 +43,25 @@ packaged or installed executable. Run `npm run test:native` from this
 directory. Linux tests require a graphical display, or Xvfb with a window
 manager such as Openbox; for a bare Xvfb run use `AG_TEST_NO_WM=1` to skip
 maximization, restoration and minimization only.
+
+## macOS preview
+
+Build on a Mac with Node.js 24 and Xcode command-line tools. Running
+`npm run package:mac` builds an Apple silicon app in
+`out/Afterglow-darwin-arm64/Afterglow.app`. For Intel, use
+`npm run package:mac:intel` (outputs `out/Afterglow-darwin-x64/Afterglow.app`);
+test it on an Intel Mac before distributing. The native application uses
+the standard macOS app and edit menus, and closes its window without
+quitting when you press the custom close button. Selecting its Dock icon
+again reopens the launcher.
+
+The preview is ad hoc signed, not Developer ID signed or notarized. The
+macOS release policy can block opening a downloaded copy; the build makes
+no notarization claim and does not change those protections.
+
+To exercise the exact macOS bundle, point `AG_TEST_DESKTOP` to
+`Afterglow.app/Contents/MacOS/Afterglow` and run the same native smoke.
+For all platforms, optionally set `AG_TEST_SHARED_SERVER` to a separate
+loopback server using `--room-mode shared`. The smoke then verifies
+explicit room creation and visible room-code controls, in addition to
+checking no-code entry on the Direct instance.

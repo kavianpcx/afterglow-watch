@@ -8,10 +8,12 @@
   "license": "MIT",
   "scripts": {
     "start": "electron .",
-    "test": "node --test origin.test.cjs && node --check main.cjs && node --check preload.cjs && node --check shell/shell.js",
+    "test": "node --test origin.test.cjs && node --check main.cjs && node --check preload.cjs && node --check shell/shell.js && node --check package.cjs && node --check smoke.cjs",
     "test:native": "node smoke.cjs",
     "package:win": "node package.cjs win32",
-    "package:linux": "node package.cjs linux"
+    "package:linux": "node package.cjs linux",
+    "package:mac": "node package.cjs darwin arm64",
+    "package:mac:intel": "node package.cjs darwin x64"
   },
   "devDependencies": {
     "@electron/packager": "20.3.1",

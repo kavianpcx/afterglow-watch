@@ -5,7 +5,7 @@
   }
   const repo = 'https://github.com/kavianpcx/afterglow-watch';
   const releases = repo + '/releases';
-  const current = '0.2.1';
+  const current = '0.2.2';
   const version = /^v?(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/;
   let dialog;
   function showUpdateDialog() {

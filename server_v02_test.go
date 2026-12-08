@@ -38,14 +38,11 @@ func TestDirectRoomNoCodeAndSessionResume(t *testing.T) {
 	if len(state.Members) != 2 {
 		t.Fatalf("want two members, got %d", len(state.Members))
 	}
-	call(t, independent, ts.URL, "POST", route+"/join", jsonHeaders(ts.URL), []byte(`{"name":"External"}`), 404)
+	call(t, independent, ts.URL, "POST", route+"/join", jsonHeaders(ts.URL), []byte(`{"name":"External"}`), 409)
 	if anon := directTest(t, independent, ts.URL, "", 200); anon.Name != "Viewer 1" {
 		t.Fatalf("blank nick failed: %s", anon.Name)
 	}
-	other := admit(t, independent, ts.URL, "", "Isolated")
-	if host.Code == other.Code {
-		t.Fatal("legacy room was not isolated")
-	}
+	call(t, independent, ts.URL, "POST", "/api/rooms", jsonHeaders(ts.URL), []byte(`{"name":"Isolated"}`), 409)
 	call(t, b, ts.URL, "POST", route+"/leave", nil, nil, 200)
 	if fresh := directTest(t, b, ts.URL, "Encore", 200); fresh.ID == guest.ID {
 		t.Fatal("leave left a resumable direct cookie")

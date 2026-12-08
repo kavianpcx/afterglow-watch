@@ -1,6 +1,9 @@
 # Afterglow Watch
 
-**Press play, together.** Afterglow is an English, open-source watch-party room for friends, with a self-hosted server and a dark cinema UI. The host provides the film and guests stream it. Play, pause, and seeking sync for everyone; local audio and emoji chat stay easy to reach.
+Watch the same film from different homes. One person uploads the film to an Afterglow server; both people stream from that server and share Play, Pause, and seeking.
+
+**Already have an address from your host?** [Open the client](#connect-the-client-step-by-step). You do not need to install or set up a server.
+**You're hosting on a rented Linux machine?** [Set up the server](#linux-server-setup-step-by-step).
 
 ![Afterglow’s screening room, with the original synthetic demo film and a live guest chat](docs/watch-room.webp)
 
@@ -8,118 +11,98 @@
 
 | What you need | Download |
 | --- | --- |
-| Linux x86-64 **server** | [Server archive](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.1/afterglow-server-v0.2.1-linux-amd64.tar.gz) |
-| Windows x64 **client** | [Setup EXE](https://github.com/kavianpcx/afterglow-watch/releases/download/windows-setup-v0.2.1/Afterglow-Setup-v0.2.1-windows-amd64.exe) |
-| Linux x86-64 **client** | [Client archive](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0/afterglow-client-v0.2.0-linux-amd64.tar.gz) |
+| Linux x86-64 **server** | [Server archive v0.2.2](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2/afterglow-server-v0.2.2-linux-amd64.tar.gz) |
+| Windows x64 **client** | [Setup EXE with Desktop shortcut](https://github.com/kavianpcx/afterglow-watch/releases/download/windows-setup-v0.2.1/Afterglow-Setup-v0.2.1-windows-amd64.exe) |
+| Linux x86-64 **client** | [Desktop client archive](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0/afterglow-client-v0.2.0-linux-amd64.tar.gz) |
+| Apple silicon Mac **client preview** | [Afterglow.app ZIP](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2/afterglow-client-v0.2.2-macos-arm64-preview.zip) |
 | Android **client preview** | [Preview APK](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) |
-| Web **client** | Open your own server URL in a supported browser |
+| Web **client** | Open your host's Afterglow URL in a supported browser |
 
-Verify the SHA-256 from the [Linux server release](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.1), [Windows Setup release](https://github.com/kavianpcx/afterglow-watch/releases/tag/windows-setup-v0.2.1), or [Linux/Android client release](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0). In Windows Setup, leave **Create a desktop shortcut** selected if you want a Desktop icon. **Afterglow Watch** is also added to the Start menu; the installer remembers your Desktop choice. The installer is unsigned, so use the verified GitHub download. The Android preview is for testing, not a Play Store or permanently signed release. A future APK with a different signature cannot replace it in place. Do not disable Android's security protections globally.
+The Linux server and Mac ZIP have [v0.2.2 SHA-256 checksums](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2); Windows Setup and the [Linux/Android clients](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0) keep their original release checksums. Existing Windows, Linux and Android installations load the updated player when connecting to the new server.
+
+## Connect the client (step by step)
+
+1. **Open the app.** Windows: run Setup, leave **Create a desktop shortcut** checked if you want the icon, then open Afterglow Watch. Linux: extract the **client** archive and run `Afterglow-linux-x64/Afterglow`. Mac: extract the Apple silicon ZIP and open **Afterglow.app**. Android: use the **Afterglow Watch Preview** APK. You can also use your browser at the same address.
+2. **Paste the address from your host.** If the server terminal says `CONNECT URL: https://watch.example.com/`, copy only the actual HTTPS address after the label. Paste it in **Server address**, optionally enter your name, and choose **Connect**. Do not enter a room code in this box. The domain in the example is not a real Afterglow server.
+3. **Follow what the server offers:**
+   - **Direct** (default): the native app enters the screening room automatically. The browser has a **Join watch party** action. There is no **Create room**, **Join room**, or code field.
+   - **Shared:** the app offers **Create room** or **Join room**. The host chooses **Create room** and sends the guest two separate things: the **server URL** and the **room code**. The guest connects to the same URL, pastes the code in **Room code**, then chooses **Join room**.
+4. **Only the host needs the film.** In the room, the host chooses **Choose video** or drops a video on the player. Wait for the upload and any conversion; then press Play. Guests stream the film inside Afterglow without saving a separate copy. Play, Pause, scrubbing, and ±10-second jumps move everyone; volume stays local. On devices that block autoplay, tap **Click to watch** once.
+
+![Native desktop client with custom window controls and Server URL entry](docs/desktop-connect.webp)
+
+The Mac ZIP is an ad hoc-signed preview for Apple silicon; it is **not** Developer ID signed or notarized. macOS may block a downloaded copy; if it does, use the browser client. Intel Mac builds are not included. The Android preview is not a Play Store build; a future APK with a different signature cannot replace it in place.
 
 ## Linux server setup (step by step)
 
 ### Two different homes: both clients connect to the same VPS
 
-`Your computer → https://watch.your-domain.tld ← Your friend's computer`
+`Your client → https://watch.your-domain.tld ← Your friend's client`
 
-Only the Linux VPS runs the server. You and your friend each run a client. **Neither person enters the other person's IP address or `localhost`.** The HTTPS address below is the default setup for this scenario.
+Only one Linux machine (your rented VPS) runs the server. Both clients use the same HTTPS address. On the VPS, Caddy talks to Afterglow on loopback; **neither home enters `127.0.0.1` or `localhost`**.
 
-### 1. Prepare the address and download the Linux server
+1. **Get the VPS and a hostname.** Use an Ubuntu/Debian x86-64 VPS. Point a DNS name you control to its public IP. Below, replace `watch.your-domain.tld` with that real name. Do not open port 8080 to the Internet; the HTTPS proxy handles public access.
+2. **Download and verify the server on the VPS.**
 
-Use an Ubuntu/Debian x86-64 VPS. Point a DNS name you control to its public IP, for example `watch.your-domain.tld`. Replace that example with your real hostname in every command. Allow HTTPS to the reverse proxy; if using Caddy's public certificates, allow TCP 80 and 443 as required. Do not expose port 8080 to the Internet.
+   ```bash
+   sudo apt update
+   sudo apt install -y curl ca-certificates
+   (
+     set -euo pipefail
+     mkdir -p "$HOME/afterglow-server"
+     cd "$HOME/afterglow-server"
+     base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2
+     archive=afterglow-server-v0.2.2-linux-amd64.tar.gz
+     curl --fail --location --retry 2 --output "$archive" "$base/$archive"
+     curl --fail --location --retry 2 --output SHA256SUMS.txt "$base/SHA256SUMS.txt"
+     awk -v file="$archive" '$2 == file { print }' SHA256SUMS.txt | sha256sum --strict --check -
+     tar -xzf "$archive"
+     ./afterglow --version
+   )
+   ```
 
-Run these in the VPS terminal. They download the **server** archive, verify it, and extract the executable:
+3. **Set up HTTPS.** [Install Caddy](https://caddyserver.com/docs/install) on the VPS (or use an existing HTTPS proxy that preserves the public Host). Add this site block to `/etc/caddy/Caddyfile` without removing your other sites:
 
-```bash
-sudo apt update
-sudo apt install -y curl ca-certificates
-(
-  set -euo pipefail
-  mkdir -p "$HOME/afterglow-server"
-  cd "$HOME/afterglow-server"
-  base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.1
-  archive=afterglow-server-v0.2.1-linux-amd64.tar.gz
-  curl --fail --location --retry 2 --output "$archive" "$base/$archive"
-  curl --fail --location --retry 2 --output SHA256SUMS.txt "$base/SHA256SUMS.txt"
-  awk -v file="$archive" '$2 == file { print }' SHA256SUMS.txt | sha256sum --strict --check -
-  tar -xzf "$archive"
-  ./afterglow --version
-)
-```
+   ```caddyfile
+   watch.your-domain.tld {
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
 
-### 2. Serve HTTPS from the VPS
+   Validate and load it:
 
-[Install Caddy](https://caddyserver.com/docs/install) on the VPS if it doesn't already have an HTTPS reverse proxy. Add this site block to its configuration (normally `/etc/caddy/Caddyfile`), preserving any existing sites:
+   ```bash
+   sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+   sudo systemctl enable --now caddy
+   sudo systemctl reload caddy
+   ```
 
-```caddyfile
-watch.your-domain.tld {
-    reverse_proxy 127.0.0.1:8080
-}
-```
+4. **Start Afterglow.** Copy the printed HTTPS address **after** `CONNECT URL:`. Keep the terminal open for this first test.
 
-Validate and load the configuration:
+   ```bash
+   cd "$HOME/afterglow-server"
+   ./afterglow --listen 127.0.0.1:8080 \
+     --public-url https://watch.your-domain.tld --secure-cookies --interactive
+   ```
 
-```bash
-sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-sudo systemctl enable --now caddy
-sudo systemctl reload caddy
-```
+   ![Linux server startup printing the configured HTTPS CONNECT URL and Direct room mode](docs/linux-server.webp)
 
-Port 8080 here is **the private leg from Caddy to Afterglow on the same VPS**. Caddy serves the public HTTPS address. If using a different proxy, it must preserve the original public `Host` header and allow uploads and byte-range responses.
+5. **Test from outside the VPS.** Open the printed HTTPS address on your own computer or phone before you send it to a friend. If the Afterglow page doesn't load, fix DNS, the HTTPS proxy or the VPS firewall first; a room code won't fix a connection error. To restrict who can reach the site, use an access-controlled gateway or trusted network. The URL is not a password.
 
-### 3. Start Afterglow and copy the public address
+### Switch the server to Shared mode
 
-On the VPS, stop any previous Afterglow process with Ctrl+C, then run:
+Direct is the default. In the running terminal, type `more` and press Enter. Type `2` and press Enter for **Shared**, or `1` for **Direct**. A change is blocked while any room is active. The same address is printed again. To start in Shared mode every time, add `--room-mode shared` to the launch command. Changing mode does not turn a private server into a publicly reachable one.
 
-```bash
-cd "$HOME/afterglow-server"
-./afterglow --listen 127.0.0.1:8080   --public-url https://watch.your-domain.tld --secure-cookies --interactive
-```
+![Linux terminal showing the more menu, choosing Shared, and the same HTTPS CONNECT URL](docs/linux-room-mode.webp)
 
-Keep it running. The terminal prints `CONNECT URL: https://watch.your-domain.tld/`. Copy **only** the HTTPS part, with your real hostname. Before inviting anyone, open the exact address on a device off the VPS network (for example, on mobile data). If the Afterglow page does not load there, check DNS, your HTTPS proxy and VPS firewall before troubleshooting the app or room codes. The address itself is not a password; restrict access at the network/gateway if the server is intended only for friends.
+[More server details, trusted LAN mode, and troubleshooting](docs/linux-server.md).
 
-### 4. Choose Direct or Shared
+## Video formats and testing
 
-- **Direct** (default): both people use the same HTTPS address; no room code.
-- **Shared**: in the running server's terminal, type `more`, press Enter, type `2`, then press Enter. The URL stays the same. In the client the host creates a room and sends the friend the server URL **and** the separate room code.
-- The menu does not interrupt an active room. To start in Shared mode every time, add `--room-mode shared` to the launch command. For terminal status type `show`. Changing modes does not change Internet reachability.
+A compatible H.264/AAC MP4 or VP8/VP9 WebM can stream as-is. On the server, install FFmpeg (`sudo apt install -y ffmpeg`) and add `--ffmpeg ffmpeg` to the launch command for common additional formats. Supported codecs depend on the FFmpeg install. DRM-protected media isn't supported. Only share videos you have the right to share.
 
-![Afterglow’s terminal mode menu and the unchanged CONNECT URL](docs/linux-room-mode.webp)
+The server keeps rooms and chat in memory; a restart clears them. There may be brief playback differences while a guest buffers. See [SECURITY.md](SECURITY.md).
 
-## Connect the client (step by step)
-
-1. **On both computers**, open Afterglow Watch, paste the exact printed HTTPS URL into **Server address**, and press **Connect**. A display name is optional. The browser client also works at that same address.
-2. **Direct** goes into the same screening room (the browser client asks you to join). In **Shared**, the host chooses **Create room** and copies the code. The friend puts the URL in **Server address** first, then enters the code in **Room code** and chooses **Join room**.
-3. **Only the host needs the movie file.** On the host computer, choose **Choose video** or drag a file into the player. Wait for the upload, and for conversion if enabled. A guest will see the title and player load in the same room.
-4. **Press Play.** Guests stream from the VPS; they don't need to download the movie beforehand or save a separate file. Play, Pause, **Back 10 seconds**, **Forward 10 seconds**, and scrubbing change the timeline for everyone. Volume is local. Slow connections may briefly buffer before catching up.
-
-If a guest doesn't see the video, check that both clients used the same server and, in Shared mode, the same room code. If a browser blocks automatic video playback, the guest can press **Click to watch** once.
-
-![Native desktop client with custom window controls and Server URL entry](docs/desktop-connect.webp)
-
-[Mobile room screenshot](docs/watch-mobile.webp) · [Browser lobby screenshot](docs/lobby.webp)
-
-## Optional: local testing or more file formats
-
-- **Only on the VPS itself:** `./afterglow --listen 127.0.0.1:8080 --interactive` prints `http://127.0.0.1:8080/`. This is a local check, not an address that works for your friend. See the [LAN alternative](docs/linux-server.md#on-a-trusted-wi-fi-network-without-a-domain) only if both devices are on the same trusted network.
-- **More formats:** Install FFmpeg on the VPS (`sudo apt install -y ffmpeg`) and add `--ffmpeg ffmpeg` to your server launch command. Only restart when no one is watching.
-
-![Linux terminal showing an example local-only CONNECT URL](docs/linux-server.webp)
-
-## Supported media
-
-A compatible H.264/AAC MP4 or VP8/VP9 WebM can stream as-is. [The FFmpeg setup](docs/linux-server.md#formats-and-limits) adds common formats such as MKV, MOV, AVI, MPEG, WMV, FLV and more, depending on the installed decoder. No approval is implied for DRM content, arbitrary file types or every codec in a named container. The host must have permission to share the video. Streaming is not copy protection.
-
-Playback follows one server timeline, with drift correction and reconnect. Temporary differences can occur when a viewer buffers. Media is staged in a private temporary directory and rooms do not survive a server restart. See [SECURITY.md](SECURITY.md).
-
-## Build and test
-
-```bash
-go build -trimpath -o afterglow .
-go test -race ./...
-go vet ./...
-```
-
-Go 1.24 or newer is required for server source. Released binaries embed the interface. Server FFmpeg is optional for browser-compatible formats. For automated browser verification, run the exact workflow under [GitHub Actions](https://github.com/kavianpcx/afterglow-watch/actions) or see [scripts/browser-test.cjs](scripts/browser-test.cjs); native builds have their own source directories.
+Run `go test -race ./...` and `go vet ./...`. The [release verification workflow](.github/workflows/release-qa.yml) uses Linux API/HTTPS/video integration tests, the published Windows and Linux client packages, the published Android APK on an emulator, and the exact Apple silicon preview archive on a macOS runner. The HTTPS test uses distinct simulated routes, not separate real Internet providers.
 
 MIT © 2026 Kavian PCX. Independent software, not affiliated with any streaming service.

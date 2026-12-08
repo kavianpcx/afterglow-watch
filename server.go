@@ -43,7 +43,7 @@ const (
 	maxPosition   = 48 * 60 * 60
 )
 
-var version = "0.2.1"
+var version = "0.2.2"
 
 var roomEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
@@ -344,33 +344,31 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string,
 	}
 	t := s.now()
 	s.mu.Lock()
-	if direct {
-		if s.roomMode == modeShared {
-			s.mu.Unlock()
-			problem(w, http.StatusConflict, "This server uses shared rooms. Create a room or join with its code.")
-			return
-		}
-		if !s.directAllowed(r) {
-			s.mu.Unlock()
-			problem(w, http.StatusForbidden, "Direct room access needs an advertised server address. Ask the administrator.")
-			return
-		}
+	// Check and use the mode under the same lock as admission. A terminal
+	// switch must not slip in between accepting a route and creating a room.
+	if direct && s.roomMode != modeDirect {
+		s.mu.Unlock()
+		problem(w, http.StatusConflict, "This server uses shared rooms. Create a room or join with its code.")
+		return
+	}
+	if !direct && s.roomMode != modeShared {
+		s.mu.Unlock()
+		problem(w, http.StatusConflict, "This server uses Direct mode. Connect using the server URL.")
+		return
+	}
+	if direct && !s.directAllowed(r) {
+		s.mu.Unlock()
+		problem(w, http.StatusForbidden, "Direct room access needs an advertised server address. Ask the administrator.")
+		return
 	}
 	s.expireLocked(t)
 	if direct && s.rooms[s.defaultCode] != nil {
 		code = s.defaultCode
 	}
 	rm := s.rooms[code]
-	if !direct && code != "" && code == s.defaultCode {
-		rm = nil // The random direct-room ID is not a legacy room invite.
-	}
 	status := http.StatusOK
 	if code == "" {
-		limit := roomLimit
-		if s.roomMode == modeDirect && !direct && s.rooms[s.defaultCode] == nil {
-			limit--
-		} // reserve one slot
-		if len(s.rooms) >= limit {
+		if len(s.rooms) >= roomLimit {
 			s.mu.Unlock()
 			problem(w, http.StatusServiceUnavailable, "This server is at its room limit.")
 			return

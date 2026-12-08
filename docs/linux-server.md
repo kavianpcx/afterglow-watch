@@ -6,15 +6,15 @@ You only set up the server on **one** computer. Friends install a client and pas
 
 ## 1. Download and unpack
 
-Download the Linux **server** archive from [v0.2.1 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.1). It is distinct from the Linux **client** archive.
+Download the Linux **server** archive from [v0.2.2 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2). It is distinct from the Linux **client** archive.
 
 ```bash
 mkdir -p ~/afterglow-server && cd ~/afterglow-server
-base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.1
-curl -fLO "$base/afterglow-server-v0.2.1-linux-amd64.tar.gz"
+base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2
+curl -fLO "$base/afterglow-server-v0.2.2-linux-amd64.tar.gz"
 curl -fLO "$base/SHA256SUMS.txt"
-grep -F '  afterglow-server-v0.2.1-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
-tar -xzf afterglow-server-v0.2.1-linux-amd64.tar.gz
+grep -F '  afterglow-server-v0.2.2-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
+tar -xzf afterglow-server-v0.2.2-linux-amd64.tar.gz
 ./afterglow --version
 ```
 
@@ -28,7 +28,7 @@ sudo apt install ffmpeg
 
 Leave this terminal open. Paste `http://127.0.0.1:8080` into the client **on the same computer**. A friend on a different computer cannot use that address: it always means their own computer. Leave off `--ffmpeg ffmpeg` if you only need browser-compatible MP4/WebM files.
 
-![Actual Linux command and localhost URL to copy into the client](linux-server.webp)
+For the public HTTPS path, the [README screenshot](../README.md#two-different-homes-both-clients-connect-to-the-same-vps) shows the correct public URL to enter.
 
 ## 3. Give friends a reachable HTTPS address
 
@@ -49,7 +49,7 @@ Leave this terminal open. Paste `http://127.0.0.1:8080` into the client **on the
    ```
 
 4. Verify `https://watch.example.com` opens from another device. Copy that HTTPS URL into the client on each device. Keep the Go port private and only expose the TLS gateway. For longer uploads, configure reasonable body-size and time limits and sufficient quota-sized temporary disk space. Run both services without unnecessary privileges, keep FFmpeg patched, and use an HTTPS gateway with access rules or a VPN for trusted viewers.
-5. The URL is an address, **not an access token**. Anyone who can reach the address may enter the default room unless access is restricted at the network/gateway. For separately invited people, use the advanced private-room flow in the web client.
+5. The URL is an address, **not an access token**. Anyone who can reach the address may enter the default room unless access is restricted at the network/gateway. For separate invitation-code rooms, select Shared mode on the server.
 
 No server is hosted for you. The software doesn't purchase a domain, set up DNS, or open firewall ports. Do not copy any loopback or example address to remote viewers.
 
@@ -68,7 +68,7 @@ Replace the example IP with yours. Both devices must be on the same trusted netw
 1. Install the Windows Setup EXE, extract and run the Linux client, or install the Android preview APK on an authorized device. The browser remains an alternative.
 2. Open **Afterglow Watch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect** to enter the screening room automatically. You do not need a separate room code.
 3. The first person in the default room is its host. The host can choose or drop the film. Wait for **Ready**, then press Play. If a browser or device blocks autoplay, tap the local play prompt.
-4. Use **Copy server URL** to share the address of the server you're connected to. In the normal flow this is not a private-room invite. An advanced private room has its own separate invite.
+4. Use **Copy server URL** to share the address of the server you're connected to. The server URL does not include a room code. In Shared, send the separate code as well.
 5. Everyone can pause and seek for the room. Volume and mute are local; use the chat field, emoji menu and player as usual.
 
 ## Choose a room mode
@@ -95,7 +95,7 @@ In the native client, paste that URL and click **Connect**. On a shared server:
 
 1. The host chooses **Create room** and copies the generated room code.
 2. The host gives the friend both the **server URL** and the **room code**.
-3. The friend enters the same server URL in their client, pastes the code, and chooses **Join**. The code only applies to that server.
+3. The friend enters the same server URL in their client, pastes the code, and chooses **Join room**. The code only applies to that server.
 4. Playback, video and chat stay in that room. **Copy server URL** only copies the address; it does not copy the room code.
 
 “Shared” is not a public-access setting. People still need network access to the server, and an HTTPS proxy or trusted VPN is recommended. The room code is a secret for that room, not a server account.

@@ -6,6 +6,7 @@ const assert = require('node:assert/strict');
 
 (async()=>{
   const base = process.env.AG_TEST_SERVER;
+  const shared = process.env.AG_TEST_SHARED_SERVER;
   assert.ok(base,'Set AG_TEST_SERVER to the address of a running Afterglow v0.2.0 server.');
   const executablePath = process.env.AG_TEST_DESKTOP ? resolve(process.env.AG_TEST_DESKTOP) : undefined;
   const args = [...(process.env.AG_TEST_HEADLESS_FLAGS ? ['--disable-dev-shm-usage'] : []), ...(executablePath ? [] : ['.'])];
@@ -36,22 +37,57 @@ const assert = require('node:assert/strict');
     await chrome.getByRole('textbox',{name:'Server address'}).fill('http://watch.example.com');
     await chrome.getByRole('button',{name:'Connect',exact:true}).click();
     await expect(chrome.getByRole('status')).toContainText('Use HTTPS');
-    await chrome.getByRole('textbox',{name:'Server address'}).fill(base);
-    await chrome.getByRole('textbox',{name:'Display name'}).fill('Desktop tester');
-    const view = app.waitForEvent('window',{ predicate:p=>p!==chrome, timeout:30000});
-    await chrome.getByRole('button',{name:'Connect',exact:true}).click();
-    const screening = await view;
-    assert.equal(new URL(screening.url()).origin,new URL(base).origin);
-    const isolated = await screening.evaluate(()=>({
-      node:typeof require, process:typeof process, bridge:typeof window.afterglowDesktop
-    }));
-    assert.deepEqual(isolated,{node:'undefined',process:'undefined',bridge:'undefined'});
-    await expect(screening.getByRole('heading',{name:'The screening room'})).toBeVisible();
-    await expect(screening.locator('#userLabel')).toContainText('Desktop tester');
-    await chrome.getByRole('button',{name:'Change server'}).click();
-    await expect(chrome.getByRole('textbox',{name:'Server address'})).toHaveValue(new URL(base).origin);
+    const heading=page=>page.getByRole('heading',{name:'The screening room'});
+    async function openServer(address, nickname) {
+      await chrome.getByRole('textbox',{name:'Server address'}).fill(address);
+      await chrome.getByRole('textbox',{name:'Display name'}).fill(nickname);
+      const view = app.waitForEvent('window',{ predicate:p=>p!==chrome, timeout:30000});
+      await chrome.getByRole('button',{name:'Connect',exact:true}).click();
+      const page = await view;
+      await expect.poll(()=>new URL(page.url()).origin).toBe(new URL(address).origin);
+      const isolated = await page.evaluate(()=>({
+        node:typeof require, process:typeof process, bridge:typeof window.afterglowDesktop
+      }));
+      assert.deepEqual(isolated,{node:'undefined',process:'undefined',bridge:'undefined'});
+      return page;
+    }
+    async function changeServer(address) {
+      await chrome.getByRole('button',{name:'Change server'}).click();
+      await expect(chrome.getByRole('textbox',{name:'Server address'})).toHaveValue(new URL(address).origin);
+    }
+
+    const direct = await openServer(base, 'Desktop tester');
+    await expect(heading(direct)).toBeVisible();
+    await expect(direct.locator('#userLabel')).toContainText('Desktop tester');
+    await expect(direct.getByRole('button',{name:'Copy server URL'})).toBeVisible();
+    await expect(direct.getByRole('region',{name:'Room invitation'})).toBeHidden();
+    await expect(direct.getByRole('textbox',{name:'Room code'})).toBeHidden();
+    await expect(direct.getByRole('button',{name:'Create room'})).toBeHidden();
+    await changeServer(base);
+    if(shared) {
+      assert.notEqual(new URL(shared).origin,new URL(base).origin,'Direct and Shared smoke need separate origins.');
+      const invitation = await openServer(shared, 'Shared host');
+      await expect(invitation.getByRole('textbox',{name:'Room code'})).toBeVisible();
+      await expect(invitation.getByRole('button',{name:'Join room',exact:true})).toBeVisible();
+      await expect(heading(invitation)).toBeHidden();
+      await invitation.getByRole('button',{name:'Create room',exact:true}).click();
+      await expect(heading(invitation)).toBeVisible();
+      await expect(invitation.locator('#userLabel')).toContainText('Shared host');
+      await expect(invitation.getByRole('region',{name:'Room invitation'})).toBeVisible();
+      await expect(invitation.locator('#actualRoomCode')).toHaveText(/^[A-Z2-7]{13}$/);
+      await expect(invitation.getByRole('button',{name:'Copy room code'})).toBeVisible();
+      await expect(invitation.getByRole('button',{name:'Copy server URL'})).toBeVisible();
+      await changeServer(shared);
+    }
     await chrome.getByRole('button',{name:'Close',exact:true}).click();
     await expect.poll(()=>chrome.isClosed()).toBe(true);
-    console.log('Native window, address validation, real server connection, direct join, renderer isolation and change-server flow passed.'+(process.env.AG_TEST_NO_WM?' Maximize/minimize require an actual window manager.':' Maximize/restore/minimize also passed.'));
+    if(process.platform==='darwin') {
+      // A Mac app remains in the Dock after Close. Activating it must reopen a real window.
+      const activated=app.waitForEvent('window',{predicate:p=>p!==chrome,timeout:15000});
+      await app.evaluate(({app})=>app.emit('activate'));
+      await expect((await activated).getByRole('heading',{name:'Movie night starts here.'})).toBeVisible();
+      console.log('macOS close and activation reopened a new native launcher.');
+    }
+    console.log('Native window, address validation, real server connection, Direct no-code entry, renderer isolation and change-server flow passed.'+(shared?' Shared room creation and visible code also passed.':'')+(process.env.AG_TEST_NO_WM?' Maximize/minimize require an actual window manager.':' Maximize/restore/minimize also passed.'));
   } finally {await app.close().catch(()=>{});}
 })().catch(err=>{console.error(err);process.exitCode=1;});

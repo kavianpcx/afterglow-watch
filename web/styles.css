@@ -25,13 +25,13 @@ main{flex:1;padding-block:42px 32px}.lobby{min-height:min(67vh,630px);display:gr
 .formatPanel{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.formatPanel label{display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--white)}.formatPanel input{accent-color:var(--accent)}
 @media(max-width:520px){.shareFallback{display:block}.shareFallback input{display:block;width:100%;margin-top:6px}.serverHelp{line-height:1.4}}
 
-#advancedLobby .btn{margin-top:8px;min-height:36px}
+#retryConfig{margin-top:11px}
 
 .srOnly{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .sharedEntry>.red{width:100%;justify-content:space-between;margin-bottom:4px}
 .sharedEntry .rule{margin-block:12px}
 .sharedEntry input{letter-spacing:.04em}
-.sharedEntry input[aria-invalid=true]{border-color:#ff8592}
+.sharedEntry input[aria-invalid=true],#serverURL[aria-invalid=true]{border-color:#ff8592}
 #retryConfig{margin-top:11px}
 .roomShare{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:100%;margin:0 0 16px;padding:13px 15px;border:1px solid #554351;border-radius:12px;background:linear-gradient(120deg,#30232e,#211e26)}
 .roomShare .overline{color:#ffb4bc;margin-bottom:3px;display:block}
