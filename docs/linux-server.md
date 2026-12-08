@@ -1,22 +1,24 @@
 # Linux server setup (Ubuntu/Debian, x86-64)
 
-You only set up the server on **one** computer. Friends install a client and paste that server's address into it. They do not need a copy of the film, the server binary, or a room code.
+**Watching from two different homes?** Start with the [main README's VPS and HTTPS steps](../README.md#two-different-homes-both-clients-connect-to-the-same-vps). Both clients enter the same publicly reachable HTTPS address printed by the server, not `localhost`.
+
+You only set up the server on **one** computer. Friends install a client and paste that server's address into it. They do not need a copy of the film or the server binary. Only Shared mode requires a room code.
 
 ## 1. Download and unpack
 
-Download the Linux **server** archive from [v0.2.0 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0). It is distinct from the Linux **client** archive.
+Download the Linux **server** archive from [v0.2.1 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.1). It is distinct from the Linux **client** archive.
 
 ```bash
 mkdir -p ~/afterglow-server && cd ~/afterglow-server
-base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0
-curl -fLO "$base/afterglow-server-v0.2.0-linux-amd64.tar.gz"
+base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.1
+curl -fLO "$base/afterglow-server-v0.2.1-linux-amd64.tar.gz"
 curl -fLO "$base/SHA256SUMS.txt"
-grep -F '  afterglow-server-v0.2.0-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
-tar -xzf afterglow-server-v0.2.0-linux-amd64.tar.gz
+grep -F '  afterglow-server-v0.2.1-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
+tar -xzf afterglow-server-v0.2.1-linux-amd64.tar.gz
 ./afterglow --version
 ```
 
-## 2. Try it on the server computer
+## 2. Optional: try it on the server computer only
 
 ```bash
 sudo apt update

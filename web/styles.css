@@ -38,3 +38,11 @@ main{flex:1;padding-block:42px 32px}.lobby{min-height:min(67vh,630px);display:gr
 .roomShare strong{font:700 clamp(.95rem,3vw,1.08rem)/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.105em;overflow-wrap:anywhere;user-select:all;color:var(--white)}
 .roomShare p{color:var(--dim);font-size:.77rem;line-height:1.35;margin-top:3px}
 @media(max-width:460px){.roomShare{padding:10px 11px}.roomShare .btn svg{display:none}.roomShare .btn{font-size:.76rem;padding-inline:8px}.roomShare .overline{font-size:.62rem}.roomShare strong{letter-spacing:.04em}}
+
+.controlrow .skip{color:#f4dce4}.controlrow .skip svg{width:22px;height:22px}.controlrow .time{white-space:nowrap}
+@media(max-width:460px){
+.controlrow{gap:3px}.controlrow>.icon{width:33px;height:40px}.controlrow #mute{width:29px}.controlrow #volume{width:36px;min-width:28px}.controlrow .time{font-size:.67rem}
+}
+@media(max-width:365px){
+.controlrow #timeTotal,.controlrow .deviceVolume{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}

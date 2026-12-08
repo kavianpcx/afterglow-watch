@@ -1,0 +1,75 @@
+name: Verify HTTPS streaming and release Linux server
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        type: boolean
+        default: false
+        description: Publish tested Linux server v0.2.1 from this main commit
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Install test dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libnss3-tools openssl
+          npm ci
+      - name: Build and verify the Linux server
+        run: |
+          set -euo pipefail
+          go vet ./...
+          go test -race ./...
+          mkdir -p dist staging
+          CGO_ENABLED=0 go build -trimpath -o staging/afterglow .
+          test "$(staging/afterglow --version)" = 0.2.1
+          cp README.md LICENSE staging/
+          tar -czf dist/afterglow-server-v0.2.1-linux-amd64.tar.gz -C staging .
+      - name: Verify film upload, guest streaming and synchronized seek over HTTPS
+        run: |
+          set -euo pipefail
+          export CHROMIUM="$(command -v google-chrome)"
+          python3 scripts/remote-e2e.py --server "$PWD/staging/afterglow" --mode both
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: afterglow-tested-linux-server
+          path: dist/afterglow-server-v0.2.1-linux-amd64.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: afterglow-tested-linux-server
+          path: dist
+      - name: Publish only this exact tested Linux archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          BUILD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$BUILD_SHA"
+          cd dist
+          file=afterglow-server-v0.2.1-linux-amd64.tar.gz
+          test -s "$file"
+          sha256sum "$file" > SHA256SUMS.txt
+          gh release create v0.2.1 --target "$BUILD_SHA" --latest --title "Afterglow Watch v0.2.1" --notes "Linux server and player patch: adds synchronized Back 10 seconds and Forward 10 seconds and explains the start-to-finish HTTPS VPS setup for clients in different households. Existing Windows, Linux and Android clients load the updated player when connecting to this server; no client reinstall is required for playback. The separate Windows Setup 0.2.1 offers a Desktop shortcut. Tested real upload and guest video over a trusted HTTPS test proxy; no public VPS is bundled." "$file" SHA256SUMS.txt

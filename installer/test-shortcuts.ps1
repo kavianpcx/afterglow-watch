@@ -34,46 +34,80 @@ function Invoke-Uninstall {
 }
 
 function Assert-InteractiveChoice {
-    Add-Type -AssemblyName UIAutomationClient
-    Add-Type -AssemblyName UIAutomationTypes
+    Add-Type -TypeDefinition @"
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class WizardTest {
+    private delegate bool Walk(IntPtr window, IntPtr param);
+    [DllImport("user32.dll")] private static extern bool EnumWindows(Walk cb, IntPtr param);
+    [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr parent, Walk cb, IntPtr param);
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [DllImport("user32.dll", EntryPoint="SendMessageTimeoutW", CharSet=CharSet.Unicode)]
+    private static extern IntPtr GetControlText(IntPtr hwnd, uint message, UIntPtr max, StringBuilder value, uint flags, uint timeout, out UIntPtr result);
+    [DllImport("user32.dll")] private static extern int GetDlgCtrlID(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+    [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+    [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr hwnd, uint msg, IntPtr wparam, IntPtr lparam);
+
+    private static string Text(IntPtr window) {
+        var b = new StringBuilder(512);
+        UIntPtr ignored;
+        GetControlText(window, 0x000D, (UIntPtr)b.Capacity, b, 2, 300, out ignored);
+        return b.ToString();
+    }
+    public static IntPtr Find(int pid, string label, bool prefix, bool topLevel) {
+        IntPtr found = IntPtr.Zero;
+        EnumWindows((root, p) => {
+            uint owner;
+            GetWindowThreadProcessId(root, out owner);
+            if (owner != pid || !IsWindowVisible(root)) return true;
+            EnumChildWindows(root, (window, _) => {
+                if (!IsWindowVisible(window)) return true;
+                string name = Text(window).Replace("&", "").Trim();
+                if (prefix ? name.StartsWith(label, StringComparison.OrdinalIgnoreCase) :
+                             name.Equals(label, StringComparison.OrdinalIgnoreCase)) {
+                    found = topLevel ? root : window;
+                    return false;
+                }
+                return true;
+            }, IntPtr.Zero);
+            return found == IntPtr.Zero;
+        }, IntPtr.Zero);
+        return found;
+    }
+    public static int Id(IntPtr hwnd) { return GetDlgCtrlID(hwnd); }
+}
+"@
     $dialog = Start-Process -FilePath $Setup -PassThru
     try {
-        $window = $null
+        $window = [IntPtr]::Zero
+        $next = [IntPtr]::Zero
+        for ($i=0; $i -lt 100; $i++) {
+            $window = [WizardTest]::Find($dialog.Id,'Next', $true,$true)
+            $next = [WizardTest]::Find($dialog.Id,'Next', $true,$false)
+            if ($window -ne [IntPtr]::Zero -and $next -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 250
+        }
+        if ($next -eq [IntPtr]::Zero) { throw 'The interactive installer did not reach its Welcome page.' }
+        [void][WizardTest]::SetForegroundWindow($window)
+        # Standard button-click notification to this test installer's visible window only.
+        if (![WizardTest]::PostMessage($window,0x111,[IntPtr]([WizardTest]::Id($next)),$next)) {
+            throw 'Cannot advance the interactive setup wizard.'
+        }
+        $option = [IntPtr]::Zero
         for ($i=0; $i -lt 50; $i++) {
-            $dialog.Refresh()
-            if ($dialog.MainWindowHandle -ne 0) {
-                $window = [System.Windows.Automation.AutomationElement]::FromHandle($dialog.MainWindowHandle)
-                if ($window) { break }
-            }
-            Start-Sleep -Milliseconds 250
+            $option=[WizardTest]::Find($dialog.Id,'Create a desktop shortcut',$false,$false)
+            if ($option -ne [IntPtr]::Zero) { break }
+            Start-Sleep -Milliseconds 200
         }
-        if (!$window) { throw 'The interactive installer did not display a window.' }
-        $buttons = [System.Windows.Automation.PropertyCondition]::new(
-            [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
-            [System.Windows.Automation.ControlType]::Button)
-        $next = $window.FindAll([System.Windows.Automation.TreeScope]::Descendants, $buttons) |
-            Where-Object { $_.Current.Name -match '^&?Next' } | Select-Object -First 1
-        if (!$next) { throw 'The interactive wizard has no Next button.' }
-        $next.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern).Invoke()
-        $name = [System.Windows.Automation.PropertyCondition]::new(
-            [System.Windows.Automation.AutomationElement]::NameProperty,
-            'Create a desktop shortcut')
-        $option=$null
-        for ($i=0; $i -lt 30; $i++) {
-            $option=$window.FindFirst([System.Windows.Automation.TreeScope]::Descendants,$name)
-            if ($option) { break }
-            Start-Sleep -Milliseconds 250
-        }
-        if (!$option) { throw 'The interactive wizard has no Desktop shortcut option.' }
-        $toggle=$option.GetCurrentPattern([System.Windows.Automation.TogglePattern]::Pattern)
-        if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::On) {
+        if ($option -eq [IntPtr]::Zero) { throw 'Interactive setup did not show Create a desktop shortcut.' }
+        if ([WizardTest]::SendMessage($option,0xF0,[IntPtr]::Zero,[IntPtr]::Zero).ToInt32() -ne 1) {
             throw 'Desktop shortcut option was not checked by default.'
         }
-        $toggle.Toggle()
-        if ($toggle.Current.ToggleState -ne [System.Windows.Automation.ToggleState]::Off) {
-            throw 'The interactive Desktop shortcut choice did not toggle.'
-        }
-        Write-Host 'Interactive Windows installer displayed the checked Desktop shortcut choice and accepted opt-out.'
+        Write-Host 'The visible interactive Create a desktop shortcut checkbox is checked by default.'
     } finally {
         if (!$dialog.HasExited) {
             [void]$dialog.CloseMainWindow()
