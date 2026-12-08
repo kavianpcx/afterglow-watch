@@ -133,10 +133,28 @@ jobs:
         with:
           go-version: '1.25.11'
           cache: false
+      - name: Locate or install pinned Android SDK command-line tools
+        run: |
+          set -euo pipefail
+          sdk="$RUNNER_TEMP/afterglow-android-sdk"
+          mkdir -p "$sdk/cmdline-tools" "$RUNNER_TEMP/afterglow-android-tools"
+          zip="$RUNNER_TEMP/afterglow-android-tools.zip"
+          curl --fail --silent --show-error --location --retry 3 'https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip' -o "$zip"
+          echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $zip" | sha256sum --check
+          unzip -q "$zip" -d "$RUNNER_TEMP/afterglow-android-tools"
+          mv "$RUNNER_TEMP/afterglow-android-tools/cmdline-tools" "$sdk/cmdline-tools/pinned"
+          cli="$sdk/cmdline-tools/pinned/bin/sdkmanager"
+          test -x "$cli"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          set +o pipefail
+          yes | "$cli" --sdk_root="$sdk" --licenses >/dev/null
+          set -o pipefail
+          printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+          printf '%s\n%s/platform-tools\n%s/emulator\n' "$(dirname "$cli")" "$sdk" "$sdk" >> "$GITHUB_PATH"
       - name: Build and verify signed preview
         run: |
           set -eu
-          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-35' 'build-tools;35.0.0'
           bash android/build.sh preview "$PWD/dist"
       - name: Install preview on Android emulator and connect
         env:
@@ -146,7 +164,7 @@ jobs:
           test -c /dev/kvm
           sudo chown "$USER" /dev/kvm
           chmod u+rw /dev/kvm
-          sdkmanager 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+          sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
           printf 'no\n' | avdmanager create avd --force -n afterglow-ci -k 'system-images;android-35;google_apis;x86_64'
           CGO_ENABLED=0 go build -o /tmp/afterglow .
           /tmp/afterglow --listen 127.0.0.1:18124 &
