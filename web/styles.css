@@ -16,3 +16,13 @@ main{flex:1;padding-block:42px 32px}.lobby{min-height:min(67vh,630px);display:gr
 .ag-update-dialog form>div{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .ag-update-dialog a{color:#ffb0ac;font-weight:650;text-underline-offset:3px}
 .ag-update-dialog button{padding:10px 18px;font:inherit;font-weight:700;color:white;background:#9c2c41;border-radius:9px;border:1px solid #c0475c;cursor:pointer}
+
+.serverBadge{display:inline-flex;align-items:center;gap:7px;max-width:100%;margin-bottom:13px;border:1px solid #554351;border-radius:20px;padding:5px 9px;color:#eddae2;background:#352833;font-size:.73rem;font-weight:650;overflow-wrap:anywhere}
+.serverBadge span{min-width:0}.optional{color:var(--dim);font-size:.71rem;font-weight:500;margin-inline-start:5px}
+.serverHelp{margin-top:7px;font-size:.74rem!important}
+.shareFallback,.formatPanel{margin:0 0 12px;padding:10px 12px;border:1px solid var(--edge);border-radius:11px;background:var(--panel);color:var(--dim);font-size:.78rem}
+.shareFallback{display:flex;align-items:center;gap:10px}.shareFallback label{white-space:nowrap}.shareFallback input{min-width:0;flex:1}
+.formatPanel{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px}.formatPanel label{display:flex;align-items:center;gap:5px;cursor:pointer;color:var(--white)}.formatPanel input{accent-color:var(--accent)}
+@media(max-width:520px){.shareFallback{display:block}.shareFallback input{display:block;width:100%;margin-top:6px}.serverHelp{line-height:1.4}}
+
+#advancedLobby .btn{margin-top:8px;min-height:36px}

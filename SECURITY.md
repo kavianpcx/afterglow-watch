@@ -1,6 +1,7 @@
 # Deployment and security
 
-- The default bind is loopback-only. For remote use, run behind HTTPS, configure the proxy as described in the README and use secure cookies. This is a private-by-invitation project, not an anonymous public upload service. Put a VPN or access-controlled gateway in front of an Internet deployment.
-- Keep invite URLs within the intended group. A room code is a bearer invitation, not an account or identity check. Never expose the temporary server media directory.
+- The default bind is loopback-only. For remote use, run behind HTTPS, configure the proxy as described in the [Linux setup](docs/linux-server.md) and enable secure cookies. This is not an anonymous public upload service. Use a VPN or access-controlled gateway.
+- The direct **server URL** is not a secret. Anyone who can reach an enabled direct room can connect. A separate private-room invitation code is a bearer invitation, not a user account or identity check. Never expose the temporary server media directory.
+- Enable FFmpeg only when you need additional codecs. Keep the installed version patched, keep untrusted uploads out of the service, and run in a low-privilege environment with bounded private disk and CPU. Do not give the service broad filesystem permissions.
 - Only share media you own or have permission to share. Streaming is not DRM; a participant can still capture the stream.
-- Do not share browser storage, debug dumps, private URLs or reproduced chat. Report a suspected security issue through GitHub’s private vulnerability reporting if available; otherwise contact the maintainer privately.
+- Do not share browser storage, debug dumps, private URLs or reproduced chat. Report suspected security issues through GitHub’s private vulnerability reporting if available; otherwise contact the maintainer privately.

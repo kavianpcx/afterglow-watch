@@ -1,0 +1,76 @@
+# Linux server setup (Ubuntu/Debian, x86-64)
+
+You only set up the server on **one** computer. Friends install a client and paste that server's address into it. They do not need a copy of the film, the server binary, or a room code.
+
+## 1. Download and unpack
+
+Download the Linux **server** archive from [v0.2.0 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0). It is distinct from the Linux **client** archive.
+
+```bash
+mkdir -p ~/afterglow-server && cd ~/afterglow-server
+base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0
+curl -fLO "$base/afterglow-server-v0.2.0-linux-amd64.tar.gz"
+curl -fLO "$base/SHA256SUMS.txt"
+grep -F '  afterglow-server-v0.2.0-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
+tar -xzf afterglow-server-v0.2.0-linux-amd64.tar.gz
+./afterglow --version
+```
+
+## 2. Try it on the server computer
+
+```bash
+sudo apt update
+sudo apt install ffmpeg
+./afterglow --listen 127.0.0.1:8080 --ffmpeg ffmpeg
+```
+
+Leave this terminal open. Paste `http://127.0.0.1:8080` into the client **on the same computer**. A friend on a different computer cannot use that address: it always means their own computer. Leave off `--ffmpeg ffmpeg` if you only need browser-compatible MP4/WebM files.
+
+![Actual Linux command and localhost URL to copy into the client](linux-server.webp)
+
+## 3. Give friends a reachable HTTPS address
+
+1. Point a DNS name you control to the server or put the server behind your organization's HTTPS/VPN gateway. Substitute your real hostname every time instead of `watch.example.com`.
+2. Run an HTTPS proxy, for example [Caddy](https://caddyserver.com/docs/install), whose public hostname resolves to your server. Configure it to preserve the incoming `Host` as shown here:
+
+   ```caddyfile
+   watch.example.com {
+       reverse_proxy 127.0.0.1:8080
+   }
+   ```
+
+3. Start Afterglow with the same hostname:
+
+   ```bash
+   ./afterglow --listen 127.0.0.1:8080 \
+     --public-url https://watch.example.com --secure-cookies --ffmpeg ffmpeg
+   ```
+
+4. Verify `https://watch.example.com` opens from another device. Copy that HTTPS URL into the client on each device. Keep the Go port private and only expose the TLS gateway. For longer uploads, configure reasonable body-size and time limits and sufficient quota-sized temporary disk space. Run both services without unnecessary privileges, keep FFmpeg patched, and use an HTTPS gateway with access rules or a VPN for trusted viewers.
+5. The URL is an address, **not an access token**. Anyone who can reach the address may enter the default room unless access is restricted at the network/gateway. For separately invited people, use the advanced private-room flow in the web client.
+
+No server is hosted for you. The software doesn't purchase a domain, set up DNS, or open firewall ports. Do not copy any loopback or example address to remote viewers.
+
+### On a trusted Wi-Fi network without a domain
+
+Find the Linux machine’s private IPv4 address with `hostname -I`. If it is `192.168.1.20`, for example:
+
+```bash
+./afterglow --listen 0.0.0.0:8080 --public-url http://192.168.1.20:8080 --ffmpeg ffmpeg
+```
+
+Replace the example IP with yours. Both devices must be on the same trusted network and the server firewall must allow the connection from that network. Paste the printed address including `http://` into the app. Do not forward this cleartext port to the Internet; use the HTTPS option for remote viewers.
+
+## 4. In the client, in order
+
+1. Install the Windows Setup EXE, extract and run the Linux client, or install the Android preview APK on an authorized device. The browser remains an alternative.
+2. Open **Afterglow Watch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect** to enter the screening room automatically. You do not need a separate room code.
+3. The first person in the default room is its host. The host can choose or drop the film. Wait for **Ready**, then press Play. If a browser or device blocks autoplay, tap the local play prompt.
+4. Use **Copy server URL** to share the address of the server you're connected to. In the normal flow this is not a private-room invite. An advanced private room has its own separate invite.
+5. Everyone can pause and seek for the room. Volume and mute are local; use the chat field, emoji menu and player as usual.
+
+## Formats and limits
+
+Browser-compatible MP4/WebM can pass through without conversion. With [FFmpeg](https://ffmpeg.org/ffmpeg-formats.html) enabled, the server can convert selected additional video containers, subject to the installed decoders and input limits. It uses H.264/AAC MP4 for playback, not live conversion while the upload is still in progress. Corrupt files, encrypted or DRM-protected media, missing decoders and arbitrary file types are not supported. Conversion can take a while and consume server CPU and temporary disk.
+
+This is single-server, in-memory room state. Stop the foreground server with Ctrl+C. Restarting it clears active rooms and chat. Check available disk space and test with a short file before a movie night.

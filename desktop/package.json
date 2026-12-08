@@ -1,0 +1,21 @@
+{
+  "name": "afterglow-desktop",
+  "productName": "Afterglow",
+  "version": "0.2.0",
+  "description": "A desktop client for a self-hosted Afterglow cinema.",
+  "main": "main.cjs",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test origin.test.cjs && node --check main.cjs && node --check preload.cjs && node --check shell/shell.js",
+    "test:native": "node smoke.cjs",
+    "package:win": "node package.cjs win32",
+    "package:linux": "node package.cjs linux"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1",
+    "electron": "45.6.1",
+    "playwright": "1.65.2"
+  }
+}

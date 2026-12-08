@@ -1,7 +1,7 @@
 package main
 
 import (
-	"bytes"
+	"context"
 	"crypto/rand"
 	"embed"
 	"encoding/base32"
@@ -15,11 +15,12 @@ import (
 	"log"
 	"math"
 	"mime"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
+	"os/exec"
 	"os/signal"
-	"path"
 	"strconv"
 	"strings"
 	"sync"
@@ -42,7 +43,7 @@ const (
 	maxPosition   = 48 * 60 * 60
 )
 
-var version = "0.1.0"
+var version = "0.2.0"
 
 var roomEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
@@ -78,32 +79,40 @@ type movie struct {
 	retired bool
 }
 type room struct {
-	code    string
-	members map[string]*member
-	order   []string
-	chats   []message
-	seq     uint64
-	view    playback
-	media   *movie
-	serial  uint64
-	touched time.Time
-	busy    bool
+	code       string
+	members    map[string]*member
+	order      []string
+	chats      []message
+	seq        uint64
+	guestSeq   uint64
+	view       playback
+	media      *movie
+	serial     uint64
+	touched    time.Time
+	busy       bool
+	cancelWork context.CancelFunc
 }
 type watchServer struct {
-	mu         sync.Mutex
-	rooms      map[string]*room
-	tmp        string
-	limit      int64
-	secure     bool
-	now        func() time.Time
-	ui         http.Handler
-	uploads    chan struct{}
-	streams    chan struct{}
-	mediaSlots int
+	mu          sync.Mutex
+	rooms       map[string]*room
+	defaultCode string
+	public      *url.URL
+	ffmpeg      string
+	conversions chan struct{}
+	tmp         string
+	limit       int64
+	secure      bool
+	now         func() time.Time
+	ui          http.Handler
+	uploads     chan struct{}
+	streams     chan struct{}
+	mediaSlots  int
 }
 type identity struct {
-	Code  string `json:"code"`
-	Token string `json:"token"`
+	Code        string `json:"code"`
+	Token       string `json:"token"`
+	DefaultRoom bool   `json:"defaultRoom,omitempty"`
+	ServerURL   string `json:"serverURL,omitempty"`
 	memberView
 }
 
@@ -114,7 +123,7 @@ func newServer(tmp string, limit int64, secure bool) *watchServer {
 	}
 	return &watchServer{
 		rooms: make(map[string]*room), tmp: tmp, limit: limit, secure: secure, now: time.Now,
-		ui: http.FileServer(http.FS(web)), uploads: make(chan struct{}, 2), streams: make(chan struct{}, 32),
+		ui: http.FileServer(http.FS(web)), uploads: make(chan struct{}, 2), streams: make(chan struct{}, 32), conversions: make(chan struct{}, 1),
 	}
 }
 
@@ -215,6 +224,9 @@ func (s *watchServer) retire(m *movie) {
 func (s *watchServer) expireLocked(t time.Time) {
 	for id, rm := range s.rooms {
 		if t.Sub(rm.touched) > roomIdle {
+			if rm.cancelWork != nil {
+				rm.cancelWork()
+			}
 			s.retire(rm.media)
 			delete(s.rooms, id)
 		}
@@ -250,12 +262,32 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		problem(w, http.StatusForbidden, "Cross-origin request rejected.")
 		return
 	}
+	if r.URL.Path == "/api/config" {
+		if r.Method != http.MethodGet {
+			method(w, http.MethodGet)
+			return
+		}
+		s.config(w, r)
+		return
+	}
+	if r.URL.Path == "/api/connect" {
+		if r.Method != http.MethodPost {
+			method(w, http.MethodPost)
+			return
+		}
+		if !s.directAllowed(r) {
+			problem(w, http.StatusForbidden, "Direct room access needs an advertised server address. Ask the administrator.")
+			return
+		}
+		s.admit(w, r, "", true)
+		return
+	}
 	if r.URL.Path == "/api/rooms" {
 		if r.Method != http.MethodPost {
 			method(w, http.MethodPost)
 			return
 		}
-		s.admit(w, r, "")
+		s.admit(w, r, "", false)
 		return
 	}
 	parts := strings.Split(r.URL.Path, "/")
@@ -274,7 +306,7 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			method(w, http.MethodPost)
 			return
 		}
-		s.admit(w, r, code)
+		s.admit(w, r, code, false)
 	case "state":
 		if r.Method != http.MethodGet {
 			method(w, http.MethodGet)
@@ -301,7 +333,7 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string) {
+func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string, direct bool) {
 	var req struct {
 		Name string `json:"name"`
 	}
@@ -309,17 +341,27 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string)
 		return
 	}
 	name, ok := clean(req.Name, 24)
-	if !ok {
+	if !ok && strings.TrimSpace(req.Name) != "" {
 		problem(w, http.StatusBadRequest, "Enter a display name of 1–24 characters.")
 		return
 	}
 	t := s.now()
 	s.mu.Lock()
 	s.expireLocked(t)
+	if direct && s.rooms[s.defaultCode] != nil {
+		code = s.defaultCode
+	}
 	rm := s.rooms[code]
+	if !direct && code != "" && code == s.defaultCode {
+		rm = nil // The random direct-room ID is not a legacy room invite.
+	}
 	status := http.StatusOK
 	if code == "" {
-		if len(s.rooms) >= roomLimit {
+		limit := roomLimit
+		if !direct && s.rooms[s.defaultCode] == nil {
+			limit--
+		} // reserve one slot
+		if len(s.rooms) >= limit {
 			s.mu.Unlock()
 			problem(w, http.StatusServiceUnavailable, "This server is at its room limit.")
 			return
@@ -332,6 +374,9 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string)
 		}
 		rm = &room{code: code, members: make(map[string]*member), touched: t, view: playback{UpdatedAt: t.UnixMilli()}}
 		s.rooms[code] = rm
+		if direct {
+			s.defaultCode = code
+		}
 		status = http.StatusCreated
 	} else if rm == nil {
 		s.mu.Unlock()
@@ -339,6 +384,11 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string)
 		return
 	}
 	token := tokenFrom(r)
+	if direct && token == "" {
+		if cookie, err := r.Cookie(directCookie); err == nil {
+			token = cookie.Value
+		}
+	}
 	m := rm.members[token]
 	if m == nil {
 		if len(rm.members) >= memberLimit {
@@ -352,14 +402,24 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string)
 				break
 			}
 		}
+		if name == "" {
+			rm.guestSeq++
+			name = fmt.Sprintf("Viewer %d", rm.guestSeq)
+		}
 		m = &member{memberView: memberView{ID: base64.RawURLEncoding.EncodeToString(secret(9)), Name: name, Host: len(rm.order) == 0}}
 		rm.members[token] = m
 		rm.order = append(rm.order, token)
 	}
 	rm.touched = t
-	out := identity{Code: code, Token: token, memberView: m.memberView}
+	out := identity{Code: code, Token: token, DefaultRoom: direct, memberView: m.memberView}
+	if direct && s.public != nil {
+		out.ServerURL = s.public.String()
+	}
 	s.mu.Unlock()
 	s.cookie(w, r, code, token, 0)
+	if direct {
+		s.directSessionCookie(w, r, token, 0)
+	}
 	apiJSON(w, status, out)
 }
 
@@ -371,6 +431,9 @@ func (s *watchServer) enter(r *http.Request, code string) (*room, *member, int) 
 		return nil, nil, http.StatusNotFound
 	}
 	if t.Sub(rm.touched) > roomIdle {
+		if rm.cancelWork != nil {
+			rm.cancelWork()
+		}
 		s.retire(rm.media)
 		delete(s.rooms, code)
 		return nil, nil, http.StatusNotFound
@@ -454,6 +517,7 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 		return
 	}
 	t := s.now()
+	isDirect := code == s.defaultCode
 	switch action {
 	case "control":
 		if rm.media == nil || control.Version != rm.media.Version {
@@ -481,6 +545,9 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 		}
 		rm.chats = append(rm.chats, message{rm.seq, m.Name, chat.Text, t.UnixMilli()})
 	case "leave":
+		if m.Host && rm.cancelWork != nil {
+			rm.cancelWork()
+		}
 		token := tokenFrom(r)
 		delete(rm.members, token)
 		for i, v := range rm.order {
@@ -499,24 +566,26 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 	s.mu.Unlock()
 	if action == "leave" {
 		s.cookie(w, r, code, "", -1)
+		if isDirect {
+			s.directSessionCookie(w, r, "", -1)
+		}
 	}
 	apiJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 func (s *watchServer) upload(w http.ResponseWriter, r *http.Request, code string) {
-	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
-	if err != nil || (mt != "video/mp4" && mt != "video/webm") {
-		problem(w, http.StatusUnsupportedMediaType, "Choose an MP4 or WebM video.")
+	format, failure, description := s.formatFor(r)
+	if failure != 0 {
+		problem(w, failure, description)
 		return
 	}
 	if r.ContentLength > s.limit {
 		problem(w, http.StatusRequestEntityTooLarge, "Video exceeds this server’s upload limit.")
 		return
 	}
-	title, decodeErr := url.PathUnescape(r.Header.Get("X-File-Name"))
-	title, valid := clean(path.Base(strings.ReplaceAll(title, "\\", "/")), 160)
-	if decodeErr != nil || !valid || title == "." || title == "/" {
-		title = "Room video"
+	reserved := 1
+	if format.normalize {
+		reserved = 2
 	}
 	s.mu.Lock()
 	rm, m, n := s.enter(r, code)
@@ -535,7 +604,7 @@ func (s *watchServer) upload(w http.ResponseWriter, r *http.Request, code string
 		problem(w, http.StatusConflict, "An upload is already in progress.")
 		return
 	}
-	if s.mediaSlots >= mediaLimit {
+	if s.mediaSlots+reserved > mediaLimit {
 		s.mu.Unlock()
 		problem(w, http.StatusServiceUnavailable, "Server media storage is busy. Try again.")
 		return
@@ -547,32 +616,53 @@ func (s *watchServer) upload(w http.ResponseWriter, r *http.Request, code string
 		problem(w, http.StatusServiceUnavailable, "Server upload capacity is busy. Try again.")
 		return
 	}
+	if format.normalize {
+		select {
+		case s.conversions <- struct{}{}:
+		default:
+			<-s.uploads
+			s.mu.Unlock()
+			problem(w, http.StatusServiceUnavailable, "The server is already preparing a video. Try again.")
+			return
+		}
+	}
+	workCtx, cancelWork := context.WithCancel(r.Context())
+	rm.cancelWork = cancelWork
 	rm.busy = true
-	s.mediaSlots++
+	s.mediaSlots += reserved
 	s.mu.Unlock()
+	staged := make([]string, 0, reserved)
+	kept := ""
 	defer func() {
-		<-s.uploads
+		cancelWork()
 		s.mu.Lock()
 		rm.busy = false
+		rm.cancelWork = nil
+		s.mediaSlots -= reserved - len(staged)
+		for _, file := range staged {
+			if file != kept {
+				s.discard(file)
+			}
+		}
 		s.mu.Unlock()
+		if format.normalize {
+			<-s.conversions
+		}
+		<-s.uploads
 	}()
-	f, err := os.CreateTemp(s.tmp, "movie-*")
+
+	// The server still enforces the normal 30-minute request-body deadline.
+	// An approved conversion can write its response after that initial window.
+	if format.normalize {
+		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(90 * time.Minute))
+	}
+	f, err := os.CreateTemp(s.tmp, "movie-source-*")
 	if err != nil {
-		s.mu.Lock()
-		s.mediaSlots--
-		s.mu.Unlock()
 		problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
 		return
 	}
-	kept := false
-	defer func() {
-		_ = f.Close()
-		if !kept {
-			s.mu.Lock()
-			s.discard(f.Name())
-			s.mu.Unlock()
-		}
-	}()
+	staged = append(staged, f.Name())
+	defer f.Close()
 	body := http.MaxBytesReader(w, r.Body, s.limit)
 	size, err := io.Copy(f, body)
 	if err != nil {
@@ -584,22 +674,44 @@ func (s *watchServer) upload(w http.ResponseWriter, r *http.Request, code string
 		}
 		return
 	}
-	var head [12]byte
-	if size < int64(len(head)) {
-		problem(w, http.StatusUnsupportedMediaType, "Video container was not recognized.")
-		return
-	}
-	if _, err := f.ReadAt(head[:], 0); err != nil {
-		problem(w, http.StatusServiceUnavailable, "The server cannot read this video.")
-		return
-	}
-	if (mt == "video/mp4" && string(head[4:8]) != "ftyp") || (mt == "video/webm" && !bytes.Equal(head[:4], []byte{0x1a, 0x45, 0xdf, 0xa3})) {
+	if size < 12 || (!format.normalize && !supportedContainer(f, format.outMIME)) {
 		problem(w, http.StatusUnsupportedMediaType, "Video container was not recognized.")
 		return
 	}
 	if err := f.Close(); err != nil {
 		problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
 		return
+	}
+	finalPath := f.Name()
+	if format.normalize {
+		output, err := os.CreateTemp(s.tmp, "movie-encoded-*")
+		if err != nil {
+			problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
+			return
+		}
+		staged = append(staged, output.Name())
+		defer output.Close()
+		err = s.normalize(workCtx, format.demuxer, f.Name(), output)
+		if err != nil {
+			switch {
+			case errors.Is(err, errOutputSize):
+				problem(w, http.StatusRequestEntityTooLarge, "The prepared video exceeds this server’s size limit.")
+			case errors.Is(err, errOutputDuration):
+				problem(w, http.StatusUnprocessableEntity, "Only videos shorter than four hours can be prepared.")
+			case r.Context().Err() != nil:
+				return
+			case errors.Is(err, context.Canceled):
+				problem(w, http.StatusConflict, "The upload no longer belongs to the active room host.")
+			default:
+				problem(w, http.StatusUnprocessableEntity, "This video could not be prepared. Try a supported codec or a smaller MP4.")
+			}
+			return
+		}
+		if err = output.Close(); err != nil {
+			problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
+			return
+		}
+		finalPath = output.Name()
 	}
 	t := s.now()
 	s.mu.Lock()
@@ -611,14 +723,14 @@ func (s *watchServer) upload(w http.ResponseWriter, r *http.Request, code string
 	}
 	rm.serial++
 	rp := &movie{
-		Title: title, Version: rm.serial,
+		Title: format.title, Version: rm.serial,
 		URL:  fmt.Sprintf("/api/rooms/%s/media?v=%d", code, rm.serial),
-		file: f.Name(), mime: mt, added: t,
+		file: finalPath, mime: format.outMIME, added: t,
 	}
 	s.retire(rm.media)
 	rm.media = rp
 	rm.view = playback{Revision: rm.view.Revision + 1, UpdatedAt: t.UnixMilli()}
-	kept = true
+	kept = finalPath
 	// Encode independent exported metadata, so concurrent readers or retirement
 	// need not wait for a slow response client while the room mutex is held.
 	meta := *rp
@@ -673,6 +785,8 @@ func main() {
 	l := flag.String("listen", "127.0.0.1:8080", "listen address")
 	secure := flag.Bool("secure-cookies", false, "require HTTPS origin and secure cookies (set behind an HTTPS reverse proxy preserving the public Host)")
 	mib := flag.Int64("max-upload-mib", 1024, "maximum video size per upload in MiB (1–4096)")
+	advertise := flag.String("public-url", "", "copyable HTTPS origin or private LAN HTTP origin for remote room access")
+	converter := flag.String("ffmpeg", "", "enable video normalization via this locally installed FFmpeg executable")
 	showVersion := flag.Bool("version", false, "print Afterglow version and exit")
 	flag.Parse()
 	if *showVersion {
@@ -682,12 +796,38 @@ func main() {
 	if *mib < 1 || *mib > 4096 {
 		log.Fatal("--max-upload-mib must be between 1 and 4096")
 	}
+	var public *url.URL
+	if *advertise != "" {
+		var err error
+		public, err = publicOrigin(*advertise)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if *secure && public.Scheme != "https" {
+			log.Fatal("--secure-cookies requires an HTTPS --public-url")
+		}
+	}
+	ffmpeg := ""
+	if *converter != "" {
+		var err error
+		ffmpeg, err = exec.LookPath(*converter)
+		if err != nil {
+			log.Fatal("--ffmpeg executable was not found or is not executable")
+		}
+	}
+	listener, err := net.Listen("tcp", *l)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer listener.Close()
 	tmp, err := os.MkdirTemp("", "afterglow-media-*")
 	if err != nil {
 		log.Fatal(err)
 	}
 	defer os.RemoveAll(tmp)
-	h := newServer(tmp, *mib<<20, *secure)
+	h := newServer(tmp, *mib<<20, *secure || (public != nil && public.Scheme == "https"))
+	h.public = public
+	h.ffmpeg = ffmpeg
 	srv := &http.Server{
 		Addr: *l, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Minute,
 		WriteTimeout: 30 * time.Minute, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 16 << 10,
@@ -712,8 +852,17 @@ func main() {
 		}
 	}()
 	defer close(finished)
-	log.Printf("Afterglow listening on %s", *l)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	log.Printf("Afterglow listening on %s", listener.Addr())
+	if public != nil {
+		fmt.Printf("CONNECT URL: %s\n", public)
+		log.Print("Direct room is shared with anyone who can reach that URL. Restrict access outside your trusted group.")
+	} else if local := localAddress(listener.Addr()); local != "" && !*secure {
+		fmt.Printf("CONNECT URL: %s\n", local)
+		log.Print("This is a local address; it does not work on other devices. Configure --listen and --public-url for your friends.")
+	} else {
+		log.Print("Configure --public-url to print the client URL and enable direct access on this address.")
+	}
+	if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Printf("Server stopped: %v", err)
 		_ = os.RemoveAll(tmp)
 		os.Exit(1)

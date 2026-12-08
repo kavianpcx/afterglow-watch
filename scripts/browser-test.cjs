@@ -3,6 +3,7 @@ const fs = require('node:fs/promises');
 const { chromium, expect } = require(process.env.PLAYWRIGHT_MODULE || '@playwright/test');
 const base = process.env.BASE_URL || 'http://127.0.0.1:18124';
 const fixture = process.env.DEMO_VIDEO;
+const transcodeFixture = process.env.TRANSCODE_VIDEO;
 const dir = process.env.SCREENSHOT_DIR;
 const wait = (fn,timeout=14000) => expect.poll(fn,{timeout});
 async function postChat(page, text){
@@ -20,22 +21,23 @@ async function postChat(page, text){
     for (const page of [host,guest]) page.on('pageerror', e => { errors.push(e.message); console.error('Page error:', e.message); });
     await host.goto(base);
     assert.deepEqual(await host.evaluate(() => {const ids=[...document.querySelectorAll('[id]')].map(n=>n.id); return ids.filter((id,i)=>ids.indexOf(id)!==i);}), []);
-    await expect(host.getByRole('button',{name:'Create a room'})).toBeVisible();
+    await expect(host.getByRole('button',{name:'Join watch party'})).toBeVisible();
     if (dir) {await fs.mkdir(dir,{recursive:true}); await host.screenshot({path:dir+'/lobby.png',animations:'disabled'});}
     await host.getByLabel('Your display name').fill('Nora');
-    await host.getByRole('button',{name:'Create a room'}).click();
+    await host.getByRole('button',{name:'Join watch party'}).click();
     await expect(host.locator('#userLabel')).toHaveText('Nora · Host');
-    await host.getByRole('button',{name:'Copy invite'}).click();
+    await host.getByRole('button',{name:'Copy server URL'}).click();
     const invite=await host.evaluate(()=>navigator.clipboard.readText());
-    assert.match(invite, /\?room=[A-Z2-7]{13}$/);
+    assert.equal(invite,new URL('/',base).href);
     await guest.goto(invite);
     await guest.getByLabel('Your display name').fill('Jamie');
-    await guest.getByLabel('Room code').press('Enter');
+    assert.equal(await guest.getByLabel('Room code',{exact:true}).count(),0);
+    await guest.getByRole('button',{name:'Join watch party'}).click();
     await expect(guest.locator('#userLabel')).toHaveText('Jamie');
     await expect(host.locator('#memberCount')).toHaveText('2');
     await expect(guest.getByRole('button',{name:'Choose video'})).toBeHidden();
     await host.locator('#file').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('bad')});
-    await expect(host.locator('#roomNotice')).toContainText('nonempty .mp4');
+    await expect(host.locator('#roomNotice')).toContainText(/choose|support|video|file|accepts/i);
     const buff=await fs.readFile(fixture);
     const ext=fixture.endsWith('.webm')?'webm':'mp4';
     const chosen='Ember Horizon.'+ext;
@@ -87,9 +89,9 @@ async function postChat(page, text){
     await guest.getByRole('button',{name:'🍿',exact:true}).click();
     await guest.getByRole('button',{name:'Send message'}).click();
     await expect(host.getByRole('log').getByText('🍿',{exact:true})).toBeVisible();
-    await host.route('https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest', route=>route.fulfill({json:{tag_name:'v0.2.0',draft:false,prerelease:false},headers:{'access-control-allow-origin':'*'}}));
+    await host.route('https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest', route=>route.fulfill({json:{tag_name:'v0.3.0',draft:false,prerelease:false},headers:{'access-control-allow-origin':'*'}}));
     await host.getByRole('button',{name:'Check for updates'}).click();
-    await expect(host.getByRole('dialog')).toContainText('v0.2.0 is available');
+    await expect(host.getByRole('dialog')).toContainText('v0.3.0 is available');
     await host.getByRole('button',{name:'Done'}).click();
     await guestContext.setOffline(true);
     await expect(guest.locator('#connection')).toHaveText('Reconnecting…',{timeout:10000});
@@ -100,16 +102,28 @@ async function postChat(page, text){
     await wait(async()=>Math.abs((await metadata(guest)).at-6)).toBeLessThan(.3);
     assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'mobile layout has horizontal overflow');
     if(dir){
-      const maskColor='#33262d';
-      await host.screenshot({path:dir+'/watch-room.png',animations:'disabled',mask:[host.locator('#code')],maskColor});
-      await guest.screenshot({path:dir+'/watch-mobile.png',animations:'disabled',fullPage:true,mask:[guest.locator('#code')],maskColor});
+      await host.screenshot({path:dir+'/watch-room.png',animations:'disabled'});
+      await guest.screenshot({path:dir+'/watch-mobile.png',animations:'disabled',fullPage:true});
+    }
+    if (transcodeFixture) {
+      await host.locator('#file').setInputFiles(transcodeFixture);
+      await expect(host.locator('#roomNotice')).toContainText('Video ready',{timeout:35000});
+      await expect(guest.locator('#mediaTitle')).toContainText(/mkv/i);
+      await wait(async()=> (await metadata(guest)).src === actualURL).toBe(false);
+      await wait(async()=> (await metadata(guest)).ready).toBeGreaterThanOrEqual(2);
+      const converted=(await metadata(guest)).src;
+      assert.ok(converted && converted !== actualURL);
+      const chunk = await guestContext.request.get(converted,{headers:{range:'bytes=0-63'}});
+      assert.equal(chunk.status(),206);
+      assert.match(chunk.headers()['content-type'],/^video\/mp4/);
+      assert.equal((await chunk.body()).subarray(4,8).toString('ascii'),'ftyp');
     }
     await host.getByRole('button',{name:'Leave room'}).click();
-    await expect(host.getByRole('button',{name:'Create a room'})).toBeVisible();
+    await expect(host.getByRole('button',{name:'Join watch party'})).toBeVisible();
     await expect(guest.locator('#userLabel')).toHaveText('Jamie · Host');
     await guest.getByRole('button',{name:'Leave room'}).click();
-    await expect(guest.getByRole('button',{name:'Create a room'})).toBeVisible();
+    await expect(guest.getByRole('button',{name:'Join watch party'})).toBeVisible();
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({joined:2,localObservedDriftSeconds:Number(drift.toFixed(3)),rangeStatus:range.status(),videoDurationSeconds:guestVideo.duration,mobileWidth:390,passed:['room and clipboard invite','invalid file and drag/drop','real protected video and range bytes','shared play/pause/seek','local volume','emoji chat','reconnect and reload','GitHub release UI (mock)','leave and host promotion']},null,2));
+    console.log(JSON.stringify({joined:2,convertedMKV:Boolean(transcodeFixture),localObservedDriftSeconds:Number(drift.toFixed(3)),rangeStatus:range.status(),videoDurationSeconds:guestVideo.duration,mobileWidth:390,passed:['same default room from URL without a code','invalid file and drag/drop','real protected video and range bytes','shared play/pause/seek','local volume','emoji chat','reconnect and reload','GitHub release UI (mock)','leave and host promotion']},null,2));
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exit(1);});

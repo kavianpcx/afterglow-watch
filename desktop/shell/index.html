@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'"><meta name="color-scheme" content="dark"><link rel="icon" href="mark.png"><link rel="stylesheet" href="shell.css"><title>Afterglow</title><script src="shell.js" defer></script></head><body>
+<header class="chrome">
+  <div class="brand"><img src="mark.png" alt=""><b>Afterglow</b><span>DESKTOP</span></div>
+  <div id="server" hidden><span class="dot"></span><span id="host"></span><button type="button" id="disconnect" aria-label="Change server" title="Change server"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5H5v14h3m8-14h3v14h-3M8 12h8m-3-3 3 3-3 3"/></svg></button></div>
+  <div class="controls">
+    <button type="button" data-window="minimize" aria-label="Minimize" title="Minimize"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17h12"/></svg></button>
+    <button type="button" data-window="maximize" aria-label="Maximize" title="Maximize"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="maximize-icon" d="M7 7h10v10H7z"/></svg></button>
+    <button type="button" data-window="close" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+  </div>
+</header>
+<main id="entry">
+  <div class="ornament" aria-hidden="true"><span></span><i></i></div>
+  <article>
+    <div class="overline"><span></span> PRIVATE CINEMA</div>
+    <h1>Movie night<br>starts here.</h1>
+    <p class="lead">Paste the address your server prints or the link a friend shared. One link takes everyone to the same screening room.</p>
+    <form id="form">
+      <label for="nickname">Display name <span class="optional">(optional)</span></label>
+      <input id="nickname" type="text" maxlength="32" autocomplete="nickname" placeholder="How friends will see you">
+      <label for="address">Server address</label>
+      <div class="row"><input id="address" type="url" required spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="https://watch.example.com"><button id="submit" type="submit">Connect <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg></button></div>
+      <p id="status" role="status" aria-live="polite"></p>
+    </form>
+    <p class="hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 22S5 18 5 12V5l7-3 7 3v7c0 6-7 10-7 10Z"/><path d="m9 12 2 2 4-4"/></svg> Use HTTPS for a server on the Internet.</p>
+  </article>
+</main>
+</body></html>
