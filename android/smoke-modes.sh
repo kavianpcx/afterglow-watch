@@ -51,22 +51,64 @@ try:
     root = ET.parse(source)
 except (OSError, ET.ParseError):
     raise SystemExit(2)
+def bounds(node):
+    rect = [int(v) for v in re.findall(r"-?\d+", node.get("bounds",""))]
+    return rect if len(rect)==4 and rect[2]>rect[0] and rect[3]>rect[1] else None
+def values(node):
+    return [node.get(k, "").strip() for k in ("text","content-desc","resource-id")]
+def exact(node, label):
+    return any(v.casefold()==label.casefold() for v in values(node))
+def center(rect):
+    print((rect[0]+rect[2])//2, (rect[1]+rect[3])//2)
+def ready(node, minimum=1):
+    r=bounds(node)
+    return r if r and r[3]-r[1]>=minimum and node.get("enabled")!="false" else None
+nodes=list(root.iter("node"))
+if action=="webview":
+    rects=[bounds(n) for n in nodes if n.get("class")=="android.webkit.WebView" and n.get("scrollable")=="true"]
+    rects=[r for r in rects if r]
+    if rects:
+        print(*max(rects,key=lambda r:(r[2]-r[0])*(r[3]-r[1])))
+        raise SystemExit(0)
+    raise SystemExit(1)
+if action=="room-input":
+    # Android UIAutomator does not consistently expose HTML input placeholders.
+    inputs=[n for n in nodes if n.get("class")=="android.widget.EditText" and ready(n,24)]
+    for n in inputs:
+        if any("room code" in t.casefold() or t.endswith("joinCode") for t in values(n)):
+            center(ready(n,24)); raise SystemExit(0)
+    # From the actual UI hierarchy, select an EditText following its Room code
+    # label (which may have zero bounds) or on the same row as the Join room button.
+    parents={child:parent for parent in nodes for child in list(parent)}
+    joins=[ready(n,24) for n in nodes if exact(n,"Join room") and ready(n,24)]
+    candidates=[]
+    for n in inputs:
+        r=ready(n,24)
+        parent=parents.get(n)
+        siblings=list(parent) if parent is not None else []
+        if n in siblings and any(exact(v,"Room code") for v in siblings[:siblings.index(n)]):
+            candidates.append(r)
+        elif any(min(r[3],j[3])-max(r[1],j[1])>=12 and r[2]<=j[0]+12 for j in joins):
+            candidates.append(r)
+    if len(candidates)==1:
+        center(candidates[0]); raise SystemExit(0)
+    raise SystemExit(1)
 room = set()
-for n in root.iter("node"):
-    d=n.attrib
-    bounds=[int(v) for v in re.findall(r"\d+", d.get("bounds",""))]
-    if len(bounds)!=4 or bounds[2]<=bounds[0] or bounds[3]<=bounds[1]:
-        continue
-    values=[d.get(k,"").strip() for k in ("text","content-desc","resource-id")]
+for n in nodes:
+    r=ready(n,28 if action=="button" else 1)
+    if not r: continue
+    fields=values(n)
     if action=="room":
-        for v in values[:2]:
+        for v in fields[:2]:
             room.update(re.findall(r"(?<![A-Z2-7])[A-Z2-7]{13}(?![A-Z2-7])",v))
         continue
-    for v in values:
-        found = v.casefold()==target.casefold() if action=="exact" else target.casefold() in v.casefold()
-        if found:
-            print((bounds[0]+bounds[2])//2,(bounds[1]+bounds[3])//2)
-            raise SystemExit(0)
+    if action=="input-value" and n.get("class")!="android.widget.EditText":
+        continue
+    if action=="button" and (n.get("class")!="android.widget.Button" or n.get("clickable")!="true"):
+        continue
+    found = exact(n,target) if action in ("exact","button","input-value") else any(target.casefold() in v.casefold() for v in fields)
+    if found:
+        center(r); raise SystemExit(0)
 if action=="room" and len(room)==1:
     print(next(iter(room)))
     raise SystemExit(0)
@@ -74,12 +116,17 @@ raise SystemExit(1)
 PY
 }
 scroll_page() {
-    local w h direction="$1"
-    read -r w h < <(adb shell wm size | tail -1 | tr -d '\r' | sed -E 's/.* ([0-9]+)x([0-9]+)/\1 \2/')
+    local left top right bottom x first second direction="$1" viewport
+    viewport="$(look webview '')" || return 0
+    read -r left top right bottom <<< "$viewport"
+    # Start near the WebView margin so a swipe does not seek the film or drag a control.
+    x=$((right-8))
+    first=$((top+(bottom-top)*82/100))
+    second=$((top+(bottom-top)*24/100))
     if [[ "$direction" == down ]]; then
-        adb shell input swipe $((w/2)) $((h*80/100)) $((w/2)) $((h*42/100)) 330
+        adb shell input swipe "$x" "$first" "$x" "$second" 330
     else
-        adb shell input swipe $((w/2)) $((h*38/100)) $((w/2)) $((h*83/100)) 330
+        adb shell input swipe "$x" "$second" "$x" "$first" 330
     fi
 }
 wait_for() {
@@ -142,15 +189,16 @@ if [[ -n "$film" ]]; then
 fi
 
 launch_for "$shared"
-wait_for 'Choose a screening room' contains down >/dev/null
-wait_for 'Create room' exact >/dev/null
-wait_for 'Join room' exact >/dev/null
-wait_for 'room code' contains >/dev/null
-tap 'Create room' exact
+# Compact Shared must expose all three controls on the initial screen; no swipe here.
+wait_for 'Choose a screening room' contains >/dev/null
+wait_for 'Create room' button >/dev/null
+wait_for 'Join room' button >/dev/null
+wait_for 'Room code field' room-input >/dev/null
+tap 'Create room' button
 wait_for 'The screening room' contains up >/dev/null
 wait_for 'PRIVATE ROOM' exact >/dev/null
+code="$(wait_for '13-character room code' room down)"
 wait_for 'Copy room code' exact down >/dev/null
-code="$(look room '')"
 [[ "$code" =~ ^[A-Z2-7]{13}$ ]]
 join="$shared/api/rooms/$code"
 json -c "$tmp/shared.cookies" --data '{"name":"QA Guest"}' "$join/join" | python3 -c 'import json,sys; assert json.load(sys.stdin)["name"] == "QA Guest"'
@@ -161,11 +209,16 @@ echo 'APK Shared: Create shows a code, and a separate code-joining client can ex
 # A fresh application profile now uses the visible Shared Join flow. The independent
 # guest retains its server session and the room even while the APK's data is cleared.
 launch_for "$shared"
-wait_for 'Choose a screening room' contains down >/dev/null
-tap '13-character room code' contains down
+wait_for 'Choose a screening room' contains >/dev/null
+tap 'Room code field' room-input
 adb shell input text "$code"
-adb shell input keyevent KEYCODE_BACK
-tap 'Join room' exact down
+wait_for "$code" input-value >/dev/null
+# Back should dismiss the IME, not leave the room. Skip it if the keyboard didn't open.
+ime="$(adb shell dumpsys input_method)"
+if [[ "$ime" =~ (mInputShown|mIsInputViewShown|isInputViewShown)=true ]]; then
+    adb shell input keyevent KEYCODE_BACK
+fi
+tap 'Join room' button
 wait_for 'The screening room' contains up >/dev/null
 wait_for 'PRIVATE ROOM' exact >/dev/null
 wait_for 'Connected using the visible room code.' exact down >/dev/null

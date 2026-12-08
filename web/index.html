@@ -26,7 +26,7 @@
 <button id="createShared" class="btn red" type="button">Create room <svg aria-hidden="true"><use href="#arrow"/></svg></button>
 <div class="rule"><span>or join with a room code</span></div>
 <label for="joinCode" class="srOnly">Room code</label>
-<div class="inline"><input id="joinCode" type="text" aria-describedby="codeHelp" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="13-character room code"><button id="joinShared" class="btn neutral" type="submit">Join room</button></div>
+<div class="inline"><input id="joinCode" type="text" aria-label="Room code" aria-describedby="codeHelp" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Room code"><button id="joinShared" class="btn neutral" type="submit">Join room</button></div>
 <p id="codeHelp" class="serverHelp" hidden></p></div></form><button id="retryConfig" class="btn neutral" type="button" hidden>Retry connection</button>
 <details id="serverSwitch"><summary>Use a different server</summary><form id="serverForm" class="inline"><input id="serverURL" aria-label="Server URL" aria-describedby="serverHelp" type="url" required placeholder="https://watch.example.com" autocomplete="url" inputmode="url"><button class="btn neutral">Open server</button></form><p id="serverHelp" class="serverHelp">Paste an Afterglow server address you trust. Use HTTPS outside your local network.</p></details>
 <p id="lobbyNotice" class="notice" role="status"></p></div>

@@ -31,6 +31,13 @@ The Linux server and Mac ZIP have [v0.2.2 SHA-256 checksums](https://github.com/
 
 ![Native desktop client with custom window controls and Server URL entry](docs/desktop-connect.webp)
 
+<details>
+<summary>What Shared mode looks like on a small phone</summary>
+
+<img src="docs/mobile-shared.webp" alt="Shared mode on a 320-pixel screen, with Create room and Join room visible together" width="320">
+
+</details>
+
 The Mac ZIP is an ad hoc-signed preview for Apple silicon; it is **not** Developer ID signed or notarized. macOS may block a downloaded copy; if it does, use the browser client. Intel Mac builds are not included. The Android preview is not a Play Store build; a future APK with a different signature cannot replace it in place.
 
 ## Linux server setup (step by step)

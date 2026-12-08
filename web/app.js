@@ -64,6 +64,7 @@ async function loadConfig(){
 }
 function renderLobby(){
   const shared=config.mode==='shared',direct=config.mode==='direct',available=shared||config.directAllowed;
+  document.documentElement.toggleAttribute('data-native-shared',nativeEntry&&shared);
   $('roomForm').hidden=!available;
   $('sharedEntry').hidden=!shared;
   $('enter').hidden=!direct;

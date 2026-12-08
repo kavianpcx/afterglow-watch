@@ -46,3 +46,15 @@ main{flex:1;padding-block:42px 32px}.lobby{min-height:min(67vh,630px);display:gr
 @media(max-width:365px){
 .controlrow #timeTotal,.controlrow .deviceVolume{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 }
+
+/* Native clients already have their own launch screen. Keep both Shared actions
+   in the first compact WebView, without changing the browser landing page. */
+html[data-native-shared] #lobby{min-height:0;grid-template-columns:minmax(0,1fr);gap:0}
+html[data-native-shared] #lobby>.intro{display:none}
+html[data-native-shared] #lobby>.lobbycard{width:100%;margin-inline:auto}
+@media(max-height:650px){
+html[data-native-shared] #lobby>.lobbycard{padding:16px}
+html[data-native-shared] #lobby .lobbycard label:not(.srOnly){margin-top:16px}
+html[data-native-shared] #lobby .serverBadge{margin-bottom:9px}
+html[data-native-shared] #lobby .sharedEntry .rule{margin-block:8px}
+}
