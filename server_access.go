@@ -68,9 +68,16 @@ func localAddress(listener net.Addr) string {
 	return "http://" + net.JoinHostPort(host, strconv.Itoa(actual.Port)) + "/"
 }
 
+func (s *watchServer) advertisedURL(r *http.Request) string {
+	if s.public != nil && strings.EqualFold(r.Host, s.public.Host) {
+		return s.public.String()
+	}
+	return ""
+}
+
 func (s *watchServer) directAllowed(r *http.Request) bool {
 	if s.public != nil {
-		return strings.EqualFold(r.Host, s.public.Host)
+		return s.advertisedURL(r) != ""
 	}
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
@@ -91,8 +98,9 @@ func (s *watchServer) directSessionCookie(w http.ResponseWriter, r *http.Request
 
 func (s *watchServer) config(w http.ResponseWriter, r *http.Request) {
 	on := s.ffmpeg != ""
+	mode := s.activeMode()
 	apiJSON(w, http.StatusOK, map[string]any{
-		"version": version, "directRoom": s.directAllowed(r), "maxUploadBytes": s.limit,
+		"version": version, "roomMode": mode, "directRoom": mode == modeDirect && s.directAllowed(r), "serverURL": s.advertisedURL(r), "maxUploadBytes": s.limit,
 		"conversion": on, "transcoding": on, "extensions": acceptedExtensions(on),
 	})
 }

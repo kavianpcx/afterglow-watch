@@ -55,6 +55,11 @@ jobs:
           trap 'kill "$p" 2>/dev/null || true' EXIT
           curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:18124/ >/dev/null
           CHROMIUM="$(command -v google-chrome)" DEMO_VIDEO=/tmp/afterglow-demo.mp4 TRANSCODE_VIDEO=/tmp/Converted.mkv npm run test:browser
+          staging/afterglow --listen 127.0.0.1:18125 --room-mode shared &
+          shared=$!
+          trap 'kill "$p" "$shared" 2>/dev/null || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:18125/api/config >/dev/null
+          CHROMIUM="$(command -v google-chrome)" node scripts/shared-browser-test.cjs
           export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_DESKTOP="$PWD/desktop/out/Afterglow-linux-x64/Afterglow"
           cd desktop
           xvfb-run -a bash -c 'openbox >/tmp/afterglow-openbox.log 2>&1 & exec npm run test:native'
@@ -63,9 +68,11 @@ jobs:
           name: afterglow-linux
           path: dist/*
           if-no-files-found: error
+          compression-level: 0
 
   windows:
     runs-on: windows-2022
+    timeout-minutes: 18
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
@@ -123,6 +130,7 @@ jobs:
           name: afterglow-windows
           path: dist/*.exe
           if-no-files-found: error
+          compression-level: 0
 
   android:
     runs-on: ubuntu-24.04
@@ -180,6 +188,7 @@ jobs:
           name: afterglow-android
           path: dist/*.apk
           if-no-files-found: error
+          compression-level: 0
 
   publish:
     if: github.event_name == 'workflow_dispatch' && inputs.publish && github.ref == 'refs/heads/main'
@@ -205,4 +214,4 @@ jobs:
           files=(Afterglow-Setup-v0.2.0-windows-amd64.exe afterglow-client-v0.2.0-linux-amd64.tar.gz afterglow-server-v0.2.0-linux-amd64.tar.gz afterglow-client-v0.2.0-android-preview.apk)
           for file in "${files[@]}"; do test -s "$file"; done
           sha256sum "${files[@]}" > SHA256SUMS.txt
-          gh release create v0.2.0 --target "$BUILD_SHA" --title "Afterglow Watch v0.2.0" --notes "Paste the server URL to enter the watch party without a room code. Includes an English Windows installer and Linux desktop client with custom window chrome, a Linux server, and an Android preview APK. The optional FFmpeg converter expands supported formats; protected files, playlists and every possible codec are not supported. The Android preview uses a test signature and is not an in-place upgrade path to a permanently signed app. The server URL is not an access secret; use HTTPS and a trusted private network or access-controlled gateway." "${files[@]}" SHA256SUMS.txt
+          gh release create v0.2.0 --target "$BUILD_SHA" --title "Afterglow Watch v0.2.0" --notes "Use the server URL for code-free direct mode, or switch to shared mode to create separate rooms and join with a code. The optional Linux terminal menu can switch modes without changing the address. Includes an English Windows installer and Linux desktop client with custom window chrome, a Linux server, and an Android preview APK. The optional FFmpeg converter expands supported formats; protected files, playlists and every possible codec are not supported. The Android preview uses a test signature and is not an in-place upgrade path to a permanently signed app. The server URL is not an access secret; use HTTPS and a trusted private network or access-controlled gateway." "${files[@]}" SHA256SUMS.txt

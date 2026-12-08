@@ -69,6 +69,35 @@ Replace the example IP with yours. Both devices must be on the same trusted netw
 4. Use **Copy server URL** to share the address of the server you're connected to. In the normal flow this is not a private-room invite. An advanced private room has its own separate invite.
 5. Everyone can pause and seek for the room. Volume and mute are local; use the chat field, emoji menu and player as usual.
 
+## Choose a room mode
+
+**Direct** is the normal mode. Paste the printed URL in the client and the first viewer becomes the host. Nobody needs a code for that common room.
+
+**Shared** is for multiple separate watch parties on one server. Before starting on Linux, you can select it with `--room-mode shared`:
+
+```bash
+./afterglow --listen 127.0.0.1:8080 --room-mode shared --ffmpeg ffmpeg
+```
+
+Or launch the foreground server with its terminal menu available:
+
+```bash
+./afterglow --listen 127.0.0.1:8080 --interactive --ffmpeg ffmpeg
+```
+
+Type `more` at the console and press Enter. Press **2** then Enter for **Shared** or **1** then Enter for **Direct**. A mode change is only allowed when there are no active rooms. The console prints the current mode and repeats the `CONNECT URL`; changing the mode does not alter that address. In a systemd service, omit `--interactive` and set `--room-mode` explicitly.
+
+![Linux terminal showing the real Afterglow room-mode menu and unchanged connection URL](linux-room-mode.webp)
+
+In the native client, paste that URL and click **Connect**. On a shared server:
+
+1. The host chooses **Create room** and copies the generated room code.
+2. The host gives the friend both the **server URL** and the **room code**.
+3. The friend enters the same server URL in their client, pastes the code, and chooses **Join**. The code only applies to that server.
+4. Playback, video and chat stay in that room. **Copy server URL** only copies the address; it does not copy the room code.
+
+“Shared” is not a public-access setting. People still need network access to the server, and an HTTPS proxy or trusted VPN is recommended. The room code is a secret for that room, not a server account.
+
 ## Formats and limits
 
 Browser-compatible MP4/WebM can pass through without conversion. With [FFmpeg](https://ffmpeg.org/ffmpeg-formats.html) enabled, the server can convert selected additional video containers, subject to the installed decoders and input limits. It uses H.264/AAC MP4 for playback, not live conversion while the upload is still in progress. Corrupt files, encrypted or DRM-protected media, missing decoders and arbitrary file types are not supported. Conversion can take a while and consume server CPU and temporary disk.

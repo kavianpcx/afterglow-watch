@@ -31,7 +31,7 @@ async function postChat(page, text){
     assert.equal(invite,new URL('/',base).href);
     await guest.goto(invite);
     await guest.getByLabel('Your display name').fill('Jamie');
-    assert.equal(await guest.getByLabel('Room code',{exact:true}).count(),0);
+    await expect(guest.getByLabel('Room code',{exact:true})).toBeHidden();
     await guest.getByRole('button',{name:'Join watch party'}).click();
     await expect(guest.locator('#userLabel')).toHaveText('Jamie');
     await expect(host.locator('#memberCount')).toHaveText('2');

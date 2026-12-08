@@ -107,7 +107,7 @@ function loadServer(value, name) {
   loadingTimer=setTimeout(()=>{if(loadEpoch===mine)showError('The server did not respond in time. Check the address and try again.');},maxWait);
   const url = new URL('/?connect=1', origin);
   if (typeof name === 'string') {
-    const clean = [...name.trim()].slice(0,32).join('');
+    const clean = [...name.trim()].slice(0,24).join('');
     if (clean) url.hash = new URLSearchParams({name:clean}).toString().replace(/\+/g, '%20');
   }
   wc.loadURL(url.href).catch(()=>{

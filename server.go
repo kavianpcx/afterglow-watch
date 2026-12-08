@@ -96,6 +96,7 @@ type watchServer struct {
 	mu          sync.Mutex
 	rooms       map[string]*room
 	defaultCode string
+	roomMode    roomMode
 	public      *url.URL
 	ffmpeg      string
 	conversions chan struct{}
@@ -122,7 +123,7 @@ func newServer(tmp string, limit int64, secure bool) *watchServer {
 		panic(err)
 	}
 	return &watchServer{
-		rooms: make(map[string]*room), tmp: tmp, limit: limit, secure: secure, now: time.Now,
+		rooms: make(map[string]*room), roomMode: modeDirect, tmp: tmp, limit: limit, secure: secure, now: time.Now,
 		ui: http.FileServer(http.FS(web)), uploads: make(chan struct{}, 2), streams: make(chan struct{}, 32), conversions: make(chan struct{}, 1),
 	}
 }
@@ -275,10 +276,6 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			method(w, http.MethodPost)
 			return
 		}
-		if !s.directAllowed(r) {
-			problem(w, http.StatusForbidden, "Direct room access needs an advertised server address. Ask the administrator.")
-			return
-		}
 		s.admit(w, r, "", true)
 		return
 	}
@@ -347,6 +344,18 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string,
 	}
 	t := s.now()
 	s.mu.Lock()
+	if direct {
+		if s.roomMode == modeShared {
+			s.mu.Unlock()
+			problem(w, http.StatusConflict, "This server uses shared rooms. Create a room or join with its code.")
+			return
+		}
+		if !s.directAllowed(r) {
+			s.mu.Unlock()
+			problem(w, http.StatusForbidden, "Direct room access needs an advertised server address. Ask the administrator.")
+			return
+		}
+	}
 	s.expireLocked(t)
 	if direct && s.rooms[s.defaultCode] != nil {
 		code = s.defaultCode
@@ -358,7 +367,7 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string,
 	status := http.StatusOK
 	if code == "" {
 		limit := roomLimit
-		if !direct && s.rooms[s.defaultCode] == nil {
+		if s.roomMode == modeDirect && !direct && s.rooms[s.defaultCode] == nil {
 			limit--
 		} // reserve one slot
 		if len(s.rooms) >= limit {
@@ -412,9 +421,7 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string,
 	}
 	rm.touched = t
 	out := identity{Code: code, Token: token, DefaultRoom: direct, memberView: m.memberView}
-	if direct && s.public != nil {
-		out.ServerURL = s.public.String()
-	}
+	out.ServerURL = s.advertisedURL(r)
 	s.mu.Unlock()
 	s.cookie(w, r, code, token, 0)
 	if direct {
@@ -787,11 +794,17 @@ func main() {
 	mib := flag.Int64("max-upload-mib", 1024, "maximum video size per upload in MiB (1–4096)")
 	advertise := flag.String("public-url", "", "copyable HTTPS origin or private LAN HTTP origin for remote room access")
 	converter := flag.String("ffmpeg", "", "enable video normalization via this locally installed FFmpeg executable")
+	selectedMode := flag.String("room-mode", "direct", "direct: address-only single room; shared: create and join multiple coded rooms")
+	interactive := flag.Bool("interactive", false, "enable the local terminal more menu")
 	showVersion := flag.Bool("version", false, "print Afterglow version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
 		return
+	}
+	mode, modeErr := parseRoomMode(*selectedMode)
+	if modeErr != nil {
+		log.Fatal(modeErr)
 	}
 	if *mib < 1 || *mib > 4096 {
 		log.Fatal("--max-upload-mib must be between 1 and 4096")
@@ -827,6 +840,7 @@ func main() {
 	defer os.RemoveAll(tmp)
 	h := newServer(tmp, *mib<<20, *secure || (public != nil && public.Scheme == "https"))
 	h.public = public
+	h.roomMode = mode
 	h.ffmpeg = ffmpeg
 	srv := &http.Server{
 		Addr: *l, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Minute,
@@ -853,14 +867,19 @@ func main() {
 	}()
 	defer close(finished)
 	log.Printf("Afterglow listening on %s", listener.Addr())
+	connectURL := ""
 	if public != nil {
-		fmt.Printf("CONNECT URL: %s\n", public)
-		log.Print("Direct room is shared with anyone who can reach that URL. Restrict access outside your trusted group.")
+		connectURL = public.String()
+		log.Print("An advertised URL is reachable by anyone with network access. Restrict access outside your trusted group.")
 	} else if local := localAddress(listener.Addr()); local != "" && !*secure {
-		fmt.Printf("CONNECT URL: %s\n", local)
+		connectURL = local
 		log.Print("This is a local address; it does not work on other devices. Configure --listen and --public-url for your friends.")
 	} else {
-		log.Print("Configure --public-url to print the client URL and enable direct access on this address.")
+		log.Print("Configure --public-url to print the client URL and enable advertised access on this address.")
+	}
+	h.printRoomStatus(os.Stdout, connectURL)
+	if *interactive {
+		go h.runConsole(os.Stdin, os.Stdout, connectURL)
 	}
 	if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Printf("Server stopped: %v", err)

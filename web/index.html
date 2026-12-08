@@ -16,17 +16,24 @@
 <header class="top"><div class="topin"><a class="brand" href="/" aria-label="Afterglow home"><span class="mark"><svg aria-hidden="true"><use href="#play"/></svg></span>Afterglow</a><span class="topsep"></span><span class="overline topcaption">PRIVATE CINEMA</span><span class="connection"><i id="connectionDot"></i><span id="connection">Self-hosted</span></span><button id="updates" class="btn neutral topupdate" aria-label="Check for updates">Updates</button></div></header>
 <main>
 <section id="lobby" class="lobby" aria-labelledby="lobbyTitle">
-<div class="intro"><span class="eyebrow"><span></span> THE WATCH PARTY, REIMAGINED</span><h1 id="lobbyTitle">Different places.<br><em>Same frame.</em></h1><p>Bring your own film, invite your people, and share the moment. One link takes everyone to the same screening room.</p></div>
+<div class="intro"><span class="eyebrow"><span></span> THE WATCH PARTY, REIMAGINED</span><h1 id="lobbyTitle">Different places.<br><em>Same frame.</em></h1><p>Bring your own film, invite your people, and share the moment. Open a self-hosted server and settle into the room with your friends.</p></div>
 <div class="lobbycard"><div class="serverBadge"><i></i><span id="serverBadge">Hosted screening</span></div>
-<h2 id="joinTitle">Join the screening</h2><p id="joinHint">Pick a name and enter. No room code needed.</p>
-<form id="roomForm"><label for="name">Your display name <span class="optional">Optional</span></label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Name shown to the room"><button id="enter" class="btn red" type="submit">Join watch party <svg aria-hidden="true"><use href="#arrow"/></svg></button></form>
+<h2 id="joinTitle">Connect to the screening</h2><p id="joinHint">Checking how this Afterglow server welcomes guests.</p>
+<form id="roomForm"><label for="name">Your display name <span class="optional">Optional</span></label><input id="name" maxlength="24" autocomplete="nickname" placeholder="Name shown to the room"><button id="enter" class="btn red" type="submit" disabled>Join watch party <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+<div id="sharedEntry" class="sharedEntry" hidden>
+<button id="createShared" class="btn red" type="button">Create room <svg aria-hidden="true"><use href="#arrow"/></svg></button>
+<div class="rule"><span>or join with a room code</span></div>
+<label for="joinCode" class="srOnly">Room code</label>
+<div class="inline"><input id="joinCode" type="text" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="13-character room code"><button id="joinShared" class="btn neutral" type="submit">Join room</button></div>
+</div></form><button id="retryConfig" class="btn neutral" type="button" hidden>Retry connection</button>
 <details id="serverSwitch"><summary>Use a different server</summary><form id="serverForm" class="inline"><input id="serverURL" aria-label="Server URL" type="url" required placeholder="https://watch.example.com" autocomplete="url" inputmode="url"><button class="btn neutral">Open server</button></form><p class="serverHelp">Paste an Afterglow server address you trust. Use HTTPS outside your local network.</p></details>
 <details id="advancedLobby"><summary>Advanced</summary><p class="serverHelp">A separate room uses its own private invite link rather than the shared server URL.</p><button id="createPrivate" class="btn neutral" type="button">Create private room</button></details>
 <p id="lobbyNotice" class="notice" role="status"></p></div>
 </section>
 <section id="room" hidden aria-labelledby="roomTitle">
 <div class="roomhead"><div><p class="eyebrow"><span></span> WATCH PARTY</p><h1 id="roomTitle">The screening room</h1><p class="context"><span><strong id="roomMode">SERVER ROOM</strong></span><span class="mini"></span><span id="userLabel"></span></p></div><div class="headActions"><button id="invite" class="btn neutral"><svg aria-hidden="true"><use href="#link"/></svg><span id="inviteLabel">Copy server URL</span></button><button id="leave" class="btn neutral" aria-label="Leave room" title="Leave room"><svg aria-hidden="true"><use href="#exit"/></svg></button></div></div>
-<div id="inviteFallback" class="shareFallback" hidden><label for="inviteValue">Copy this link to invite someone</label><input id="inviteValue" type="url" readonly></div>
+<section id="roomShare" class="roomShare" aria-label="Room invitation" hidden><div><span class="overline">ROOM CODE</span><strong id="actualRoomCode"></strong><p id="roomShareHint">Send this code and the server URL to your friends.</p></div><button id="copyCode" class="btn neutral"><svg aria-hidden="true"><use href="#link"/></svg>Copy room code</button></section>
+<div id="inviteFallback" class="shareFallback" hidden><label id="inviteFallbackLabel" for="inviteValue">Copy this address</label><input id="inviteValue" type="text" readonly></div>
 <div class="layout"><div class="watch">
 <div class="stage" id="stage" tabindex="0" aria-label="Video player. Press Space to play or pause and F for fullscreen.">
 <video id="video" aria-label="Room video" playsinline preload="auto" disablepictureinpicture></video>

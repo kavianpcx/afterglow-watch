@@ -29,6 +29,13 @@ Verify downloads against the [release SHA-256 checksums](https://github.com/kavi
 
 [Mobile room screenshot](docs/watch-mobile.webp) · [Browser lobby screenshot](docs/lobby.webp)
 
+## Choose the server’s room mode
+
+- **Direct** (default): paste the server address and enter its shared screening automatically. No room code.
+- **Shared server** (multi-room): paste the same server address, then choose **Create room** or **Join with code**. Send a friend the server URL and the code for your room. Separate rooms do not share playback, chat, or uploads.
+
+Set `--room-mode shared` when starting Linux, or add `--interactive` and type `more` in the running server's terminal to choose a mode. The menu will not switch modes while viewers are active. Changing room mode does not change the listening address, add a public hostname, or make the server accessible on the Internet. See [the step-by-step server guide](docs/linux-server.md#choose-a-room-mode).
+
 ## Supported media
 
 A compatible H.264/AAC MP4 or VP8/VP9 WebM can stream as-is. [The FFmpeg setup](docs/linux-server.md#formats-and-limits) adds common formats such as MKV, MOV, AVI, MPEG, WMV, FLV and more, depending on the installed decoder. No approval is implied for DRM content, arbitrary file types or every codec in a named container. The host must have permission to share the video. Streaming is not copy protection.

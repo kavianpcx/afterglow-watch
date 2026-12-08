@@ -11,11 +11,12 @@ Name "Afterglow Watch"
 OutFile "${OUTFILE_PATH}"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Afterglow Watch"
-SetCompressor /SOLID lzma
+SetCompressor zlib
 VIProductVersion "0.2.0.0"
 VIAddVersionKey "ProductName" "Afterglow Watch"
 VIAddVersionKey "FileDescription" "Afterglow Watch Setup"
 VIAddVersionKey "FileVersion" "0.2.0"
+VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Kavian PCX"
 
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
