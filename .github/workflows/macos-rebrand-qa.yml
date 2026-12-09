@@ -1,0 +1,61 @@
+name: Test current Lanowatch on Apple silicon
+on:
+  push:
+    branches: [qa/lanowatch-macos-rebrand]
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: 'f8caee65f70b8254e22340a2a17daa5b91e29cf9'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Build Apple silicon preview and test exact archive on macOS
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p dist staging
+          CGO_ENABLED=0 go build -trimpath -o staging/afterglow .
+          cd desktop
+          npm ci
+          npm test
+          npm run package:mac
+          app="$PWD/out/Lanowatch-darwin-arm64/Lanowatch.app"
+          test -x "$app/Contents/MacOS/Lanowatch"
+          lipo -archs "$app/Contents/MacOS/Lanowatch" | grep -Fx arm64
+          codesign --verify --deep --strict --verbose=2 "$app"
+          archive="$GITHUB_WORKSPACE/dist/lanowatch-macos-arm64-preview.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
+          stage="$RUNNER_TEMP/afterglow-from-zip"
+          mkdir -p "$stage"
+          ditto -x -k "$archive" "$stage"
+          codesign --verify --deep --strict --verbose=2 "$stage/Lanowatch.app"
+          export AG_TEST_DESKTOP="$stage/Lanowatch.app/Contents/MacOS/Lanowatch"
+          export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_SHARED_SERVER=http://127.0.0.1:18125
+          ../staging/afterglow --listen 127.0.0.1:18124 --room-mode direct &
+          direct=$!
+          ../staging/afterglow --listen 127.0.0.1:18125 --room-mode shared &
+          shared=$!
+          trap 'kill "$direct" "$shared" 2>/dev/null || true' EXIT
+          for origin in "$AG_TEST_SERVER" "$AG_TEST_SHARED_SERVER"; do
+            curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$origin/api/config" >/dev/null
+          done
+          npm run test:native
+          shasum -a 256 "$archive"
+          git rev-parse HEAD
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lanowatch-tested-macos-arm64
+          path: dist/lanowatch-macos-arm64-preview.zip
+          if-no-files-found: error
+          compression-level: 0
+
