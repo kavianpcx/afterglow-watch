@@ -146,6 +146,12 @@ Direct is the default. In the running terminal, type `more` and press Enter. Typ
 
 ![Linux terminal showing the more menu, choosing Shared, and the same HTTPS CONNECT URL](docs/linux-room-mode.webp)
 
+### What a real public HTTPS test looks like
+
+![Ubuntu terminal during a temporary public HTTPS test. The CONNECT URL has its hostname redacted and room mode is Shared.](docs/screenshots/public-linux-console.webp)
+
+This was a real, temporary public HTTPS address, not `localhost`. The two independent browser sessions streamed a synthetic clip and verified shared Play, Pause, seeking and 10-second jumps. The largest sampled difference in the [recorded run](https://github.com/kavianpcx/afterglow-watch/actions/runs/48282093091) was 21 ms. It is not a permanent demo server or a promise of that latency on other networks.
+
 [More server details, trusted LAN mode, and troubleshooting](docs/linux-server.md).
 
 ## Watch a video from a link
