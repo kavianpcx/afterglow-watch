@@ -1,6 +1,6 @@
 # Afterglow Watch
 
-Watch the same film from different homes. One person uploads the film to an Afterglow server; both people stream from that server and share Play, Pause, and seeking.
+Watch the same film from different homes. A viewer uploads a video or adds an approved direct HTTPS link, and everyone streams from one Afterglow server with shared Play, Pause, and seeking. Afterglow Watch is open source under the [MIT License](LICENSE).
 
 ## Start here: who does what?
 
@@ -17,6 +17,25 @@ The client detects the mode from the server. **Shared** adds room codes; it does
 
 ![Afterglow’s screening room, with the original synthetic demo film and a live guest chat](docs/watch-room.webp)
 
+<details>
+<summary>More app screenshots: joining and synchronized playback</summary>
+
+**Shared mode on desktop**
+
+![Create room or enter a code on the Shared join screen](docs/screenshots/shared.webp)
+
+**A synchronized test clip**
+
+![Desktop playback during a two-viewer sync test](docs/screenshots/playback.webp)
+
+**The same room on a phone-sized screen**
+
+<img src="docs/screenshots/mobile.webp" alt="The same video playing in a second session with a phone-sized viewport" width="390">
+
+These screenshots were captured from the running app with a synthetic clip. The .test address in the join screen is for testing only.
+
+</details>
+
 ## Install
 
 | What you need | Download |
@@ -28,7 +47,7 @@ The client detects the mode from the server. **Shared** adds room codes; it does
 | Android **client preview** | [Preview APK](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) |
 | Web **client** | Open your host's Afterglow URL in a supported browser |
 
-The Linux server has [v0.3.0 SHA-256 checksums](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.3.0). The [Mac ZIP](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2), Windows Setup and the [Linux/Android clients](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0) keep their original release checksums. Existing Windows, Linux, macOS and Android installations load the updated player when connecting to the new server.
+The Linux server is a standalone binary; FFmpeg is an optional system package, not included. The [v0.3.0 SHA-256 checksums](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.3.0) verify the server archive. The [Mac ZIP](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2), Windows Setup and the [Linux/Android clients](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0) keep their original release checksums. Existing Windows, Linux, macOS and Android installations load the updated player when connecting to the new server.
 
 ## Connect the client (step by step)
 
@@ -59,7 +78,13 @@ The Mac ZIP is an ad hoc-signed preview for Apple silicon; it is **not** Develop
 
 Only one Linux machine (your rented VPS) runs the server. Both clients use the same HTTPS address. On the VPS, Caddy talks to Afterglow on loopback; **neither home enters `127.0.0.1` or `localhost`**.
 
-1. **Get the VPS and a hostname.** Use an Ubuntu/Debian x86-64 VPS. Point a DNS name you control to its public IP. Below, replace `watch.your-domain.tld` with that real name. Do not open port 8080 to the Internet; the HTTPS proxy handles public access.
+1. **Point your domain at the VPS and sign in.** In your DNS panel, create an **A** record for the hostname you want (for example, `watch`) pointing at the VPS's public IPv4 address. Add an AAAA record only if IPv6 actually reaches the VPS. In your VPS firewall, allow inbound TCP **80** and **443** for Caddy and keep **8080** closed to the Internet. Connect to the VPS from your computer:
+
+   ```bash
+   ssh YOUR_USER@YOUR_VPS_IP
+   ```
+
+   Replace both placeholders. On the VPS, `uname -m` should print `x86_64` for the server download below. Use your actual DNS name everywhere you see `watch.your-domain.tld`; that's an example, not a hosted Afterglow server.
 2. **Download and verify the server on the VPS.**
 
    ```bash
@@ -79,7 +104,7 @@ Only one Linux machine (your rented VPS) runs the server. Both clients use the s
    )
    ```
 
-3. **Set up HTTPS.** [Install Caddy](https://caddyserver.com/docs/install) on the VPS (or use an existing HTTPS proxy that preserves the public Host). Add this site block to `/etc/caddy/Caddyfile` without removing your other sites:
+3. **Set up HTTPS.** [Install Caddy](https://caddyserver.com/docs/install) on the VPS (or use an existing HTTPS proxy that preserves the public Host). Edit the config with `sudoedit /etc/caddy/Caddyfile`; add this site block without removing your other sites:
 
    ```caddyfile
    watch.your-domain.tld {
@@ -103,9 +128,17 @@ Only one Linux machine (your rented VPS) runs the server. Both clients use the s
      --public-url https://watch.your-domain.tld --secure-cookies --interactive
    ```
 
-   ![Linux server startup printing the configured HTTPS CONNECT URL and Direct room mode](docs/linux-server.webp)
+   ![Actual Linux terminal output: Afterglow prints CONNECT URL and Direct mode; the hostname shown is for documentation only](docs/linux-server.webp)
 
-5. **Test from outside the VPS.** Open the printed HTTPS address on your own computer or phone before you send it to a friend. If the Afterglow page doesn't load, fix DNS, the HTTPS proxy or the VPS firewall first; a room code won't fix a connection error. To restrict who can reach the site, use an access-controlled gateway or trusted network. The URL is not a password.
+5. **Check from another network.** On your own computer (not in the VPS SSH session), use a browser or run this after substituting your real domain:
+
+   ```bash
+   curl -fsS https://watch.your-domain.tld/api/config
+   ```
+
+   If the page or API doesn't load, check your A/AAAA records and ports 80/443. On the VPS, `sudo journalctl -u caddy -n 40 --no-pager` shows certificate and proxy errors. An HTTPS **502** usually means Caddy can't reach Afterglow. A room code won't fix an HTTPS connection error. The URL is not a password; restrict access separately if the service is only for friends.
+
+6. **Play a short video with a friend.** Both of you open the app and paste the printed **CONNECT URL**. If the server is in Shared mode, create a room and give your friend its code separately. Send a chat message to confirm you're together. Upload a small MP4 or WebM, wait for **Video ready**, then test Play, Pause and ±10-second jumps from each client. Neither client enters the VPS's internal address or needs a separate video download.
 
 ### Switch the server to Shared mode
 
@@ -136,6 +169,6 @@ A compatible H.264/AAC MP4 or VP8/VP9 WebM can stream as-is. On the server, inst
 
 The server keeps rooms and chat in memory; a restart clears them. There may be brief playback differences while a guest buffers. See [SECURITY.md](SECURITY.md).
 
-Run `go test -race ./...` and `go vet ./...`. The [verification workflow](.github/workflows/verify.yml) covers Linux, Windows and Android. The unchanged macOS preview was tested in the [v0.2.2 verification run](https://github.com/kavianpcx/afterglow-watch/actions/runs/48181663749). The HTTPS test uses distinct simulated routes, not separate real Internet providers. To test through an actual Caddy reverse proxy on your own machine, use `CHROMIUM=/path/to/chrome python3 scripts/caddy-e2e.py --server /path/to/afterglow --caddy /path/to/caddy` after `npm ci`. The test uses an isolated temporary certificate and never exposes a public port. For the media queue scenario, build the test fixture with `go test -c -o /tmp/afterglow-fixture .` and use `--fixture-server /tmp/afterglow-fixture --viewers 3` in place of `--server /path/to/afterglow`. The external source in that scenario is a synthetic fixture; the real link policy is also covered by server tests.
+Run `go test -race ./...` and `go vet ./...`. The [verification workflow](.github/workflows/verify.yml) covers Linux, Windows and Android. The unchanged macOS preview was tested in the [v0.2.2 verification run](https://github.com/kavianpcx/afterglow-watch/actions/runs/48181663749). The automated HTTPS test uses distinct simulated routes through Caddy, not separate real Internet providers. The terminal screenshots illustrate what to copy; they don't establish public reachability. To test through an actual Caddy reverse proxy on your own machine, use `CHROMIUM=/path/to/chrome python3 scripts/caddy-e2e.py --server /path/to/afterglow --caddy /path/to/caddy` after `npm ci`. The test uses an isolated temporary certificate and never exposes a public port. For the media queue scenario, build the test fixture with `go test -c -o /tmp/afterglow-fixture .` and use `--fixture-server /tmp/afterglow-fixture --viewers 3` in place of `--server /path/to/afterglow`. The external source in that scenario is a synthetic fixture; the real link policy is also covered by server tests.
 
 MIT © 2026 Kavian PCX. Independent software, not affiliated with any streaming service.
