@@ -38,22 +38,22 @@ These screenshots were captured from the running app with a synthetic clip. The 
 
 ## Install
 
-Lanowatch was previously named Afterglow Watch. Older Windows, Mac, and Android installers and some screenshots still show that name; those clients can join a Lanowatch server.
+Lanowatch was previously named Afterglow Watch. Some historical screenshots and the legacy Android preview still show the old name. The older clients can still join a Lanowatch server.
 
 | What you need | Download |
 | --- | --- |
 | Linux x86-64 **server** | [Server archive v0.3.0](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-server-v0.3.0-linux-amd64.tar.gz) |
-| Windows x64 **client** | [Setup EXE with Desktop shortcut](https://github.com/kavianpcx/lanowatch/releases/download/windows-setup-v0.2.1/Afterglow-Setup-v0.2.1-windows-amd64.exe) |
+| Windows x64 **client** | [Setup EXE with Desktop shortcut](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/Lanowatch-Setup-v0.2.1-windows-amd64.exe) |
 | Linux x86-64 **client** | [Desktop client archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-client-v0.3.0-linux-amd64.tar.gz) |
-| Apple silicon Mac **client preview** | [Afterglow.app ZIP](https://github.com/kavianpcx/lanowatch/releases/download/v0.2.2/afterglow-client-v0.2.2-macos-arm64-preview.zip) |
+| Apple silicon Mac **client preview** | [Lanowatch.app ZIP](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-macos-arm64-preview.zip) |
 | Android **client preview** | [Preview APK](https://github.com/kavianpcx/lanowatch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) |
 | Web **client** | Open your host's Lanowatch URL in a supported browser |
 
-The Linux server is a standalone binary; FFmpeg is an optional system package, not included. The [v0.3.0 SHA-256 checksums](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-SHA256SUMS.txt) verify the server and desktop archives. The [Mac ZIP](https://github.com/kavianpcx/lanowatch/releases/tag/v0.2.2), Windows Setup and the [previous Android preview](https://github.com/kavianpcx/lanowatch/releases/tag/v0.2.0) keep their original release checksums. Existing Windows, Linux, macOS and Android installations load the updated player when connecting to the new server.
+The Linux server is a standalone binary; FFmpeg is an optional system package, not included. The [v0.3.0 SHA-256 checksums](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-SHA256SUMS.txt) verify the server and desktop archives. The [Windows and macOS checksums](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-DESKTOP-SHA256SUMS.txt) verify the branded desktop downloads. The [legacy Android preview](https://github.com/kavianpcx/lanowatch/releases/tag/v0.2.0) is unchanged because the rebrand test APK has a different signing certificate. Existing Windows, Linux, macOS and Android installations load the updated player when connecting to the new server.
 
 ## Connect the client (step by step)
 
-1. **Open the app.** Windows: run Setup, leave **Create a desktop shortcut** checked if you want the icon, then open the app (the previous release still says Afterglow Watch). Linux: extract the **client** archive and run `Lanowatch-linux-x64/Lanowatch`. Mac: extract the Apple silicon ZIP and open **Afterglow.app**. Android: use the existing preview APK, labeled **Afterglow Watch Preview**. You can also use your browser at the same address.
+1. **Open the app.** Windows: run Setup, leave **Create a desktop shortcut** checked if you want the icon, then open **Lanowatch**. Linux: extract the **client** archive and run `Lanowatch-linux-x64/Lanowatch`. Mac: extract the Apple silicon ZIP and open **Lanowatch.app**. Android: use the existing preview APK, labeled **Afterglow Watch Preview**. You can also use your browser at the same address.
 2. **Paste the address from your host.** If the server terminal says `CONNECT URL: https://watch.example.com/`, copy only the actual HTTPS address after the label. Paste it in **Server address**, optionally enter your name, and choose **Connect**. Do not enter a room code in this box. The domain in the example is not a real Lanowatch server.
 3. **Follow what the server offers:**
    - **Direct** (default): the native app enters the screening room automatically. The browser has a **Join watch party** action. There is no **Create room**, **Join room**, or code field.
@@ -61,7 +61,7 @@ The Linux server is a standalone binary; FFmpeg is an optional system package, n
 4. **Confirm you're together.** Send a short chat message from one device and check that it appears on the other. If **Connect** fails, first open the same URL in a browser on the device that can't connect. If Shared mode opens but the code fails, confirm that both devices used the same server URL and ask the host to copy the code from the active room again.
 5. **Only the host needs the film.** In the room, the host chooses **Choose video** or drops a video on the player. Wait for the upload and any conversion; then press Play. Guests stream the film inside Lanowatch without saving a separate copy. Play, Pause, scrubbing, and ±10-second jumps move everyone; volume stays local. On devices that block autoplay, tap **Click to watch** once.
 
-![Historical native launcher with custom window controls and Server URL entry](docs/desktop-connect.webp)
+![Lanowatch desktop launcher with custom window controls and Server URL entry](docs/desktop-connect.webp)
 
 <details>
 <summary>What Shared mode looks like on a small phone</summary>
@@ -70,7 +70,7 @@ The Linux server is a standalone binary; FFmpeg is an optional system package, n
 
 </details>
 
-The Mac ZIP is an ad hoc-signed preview for Apple silicon; it is **not** Developer ID signed or notarized. macOS may block a downloaded copy; if it does, use the browser client. Intel Mac builds are not included. The Android preview is not a Play Store build; a future APK with a different signature cannot replace it in place.
+The Windows setup is not Authenticode-signed. The Mac ZIP is an ad hoc-signed preview for Apple silicon; it is **not** Developer ID signed or notarized. macOS may block a downloaded copy; if it does, use the browser client. Intel Mac builds are not included. The Android preview is not a Play Store build; a future APK with a different signature cannot replace it in place.
 
 ## Linux server setup (step by step)
 
