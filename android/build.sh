@@ -26,19 +26,21 @@ cp "$OLDPWD/AndroidManifest.xml" manifest.xml
 mkdir -p classes dex host
 case "$mode" in
   preview)
-    name=afterglow-client-v0.2.0-android-preview.apk
+    name=lanowatch-client-v0.2.0-android-preview.apk
+    label="Lanowatch Preview"
     package=org.afterglowwatch.client.preview
-    sed -i "s/org.afterglowwatch.client\" android:version/org.afterglowwatch.client.preview\" android:version/; s/android:label=\"Afterglow Watch\"/android:label=\"Afterglow Watch Preview\"/" manifest.xml
+    sed -i "s/org.afterglowwatch.client\" android:version/org.afterglowwatch.client.preview\" android:version/; s/android:label=\"Lanowatch\"/android:label=\"Lanowatch Preview\"/" manifest.xml
     keystore="${AFTERGLOW_ANDROID_PREVIEW_KEYSTORE:-$stage/preview.p12}"
     if [[ ! -s "$keystore" ]]; then
       keytool -genkeypair -keystore "$keystore" -storetype PKCS12 -alias afterglowpreview \
-        -storepass android -keypass android -dname "CN=Afterglow Local Preview,O=Afterglow,C=US" \
+        -storepass android -keypass android -dname "CN=Lanowatch Local Preview,O=Lanowatch,C=US" \
         -keyalg RSA -keysize 2048 -validity 365 -noprompt
     fi
     args=(--ks "$keystore" --ks-key-alias afterglowpreview --ks-pass pass:android --key-pass pass:android)
     ;;
   release)
-    name=afterglow-client-v0.2.0-android.apk
+    name=lanowatch-client-v0.2.0-android.apk
+    label="Lanowatch"
     package=org.afterglowwatch.client
     : "${AFTERGLOW_ANDROID_KEYSTORE:?missing path to maintainer-owned keystore}"
     : "${AFTERGLOW_ANDROID_KEY_ALIAS:?missing signing key alias}"
@@ -63,6 +65,7 @@ zip -j -q unsigned.apk dex/classes.dex
 "$tools/zipalign" -c -p 4 signed.apk
 "$tools/apksigner" verify --verbose --print-certs signed.apk | tee cert.txt
 "$tools/aapt" dump badging signed.apk | tee manifest.txt
+grep -Fqx "application-label:'$label'" manifest.txt
 grep -Fqx "launchable-activity: name='org.afterglowwatch.client.MainActivity'  label='' icon=''" manifest.txt ||
     grep -Fq "launchable-activity: name='org.afterglowwatch.client.MainActivity'" manifest.txt
 grep -Fq "package: name='$package'" manifest.txt

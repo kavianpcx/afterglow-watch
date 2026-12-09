@@ -39,7 +39,7 @@ jobs:
             npm run package:win
             if ($LASTEXITCODE -ne 0) { throw 'Windows packaging failed' }
           } finally { Pop-Location }
-          $clientDir=(Resolve-Path .\desktop\out\Afterglow-win32-x64).Path
+          $clientDir=(Resolve-Path .\desktop\out\Lanowatch-win32-x64).Path
           $setup="$PWD\dist\Afterglow-Setup-v0.2.1-windows-amd64.exe"
           $compiler="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (!(Test-Path $compiler)) { throw 'NSIS was not found' }

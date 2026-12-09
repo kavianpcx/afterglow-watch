@@ -89,9 +89,9 @@ async function postChat(page, text){
     await guest.getByRole('button',{name:'🍿',exact:true}).click();
     await guest.getByRole('button',{name:'Send message'}).click();
     await expect(host.getByRole('log').getByText('🍿',{exact:true})).toBeVisible();
-    await host.route('https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest', route=>route.fulfill({json:{tag_name:'v0.3.0',draft:false,prerelease:false},headers:{'access-control-allow-origin':'*'}}));
+    await host.route('https://api.github.com/repos/kavianpcx/lanowatch/releases/latest', route=>route.fulfill({json:{tag_name:'v0.3.1',draft:false,prerelease:false},headers:{'access-control-allow-origin':'*'}}));
     await host.getByRole('button',{name:'Check for updates'}).click();
-    await expect(host.getByRole('dialog')).toContainText('v0.3.0 is available');
+    await expect(host.getByRole('dialog')).toContainText('v0.3.1 is available');
     await host.getByRole('button',{name:'Done'}).click();
     await guestContext.setOffline(true);
     await expect(guest.locator('#connection')).toHaveText('Reconnecting…',{timeout:10000});

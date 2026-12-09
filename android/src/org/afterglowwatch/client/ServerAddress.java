@@ -7,6 +7,8 @@ import java.util.Locale;
 final class ServerAddress {
     private static final String RELEASE_API =
         "https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest";
+    private static final String LANOWATCH_RELEASE_API =
+        "https://api.github.com/repos/kavianpcx/lanowatch/releases/latest";
     final URI origin;
     final boolean localHttp;
 
@@ -75,7 +77,7 @@ final class ServerAddress {
     }
 
     boolean allowsResource(String raw) {
-        return allowsPage(raw) || RELEASE_API.equals(raw);
+        return allowsPage(raw) || RELEASE_API.equals(raw) || LANOWATCH_RELEASE_API.equals(raw);
     }
 
     private static int effectivePort(URI value) {

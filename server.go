@@ -661,7 +661,7 @@ func main() {
 	sourceHosts := flag.String("video-source-hosts", "", "comma-separated exact trusted HTTPS hostnames for direct video link import (disabled if empty)")
 	selectedMode := flag.String("room-mode", "direct", "direct: address-only single room; shared: create and join multiple coded rooms")
 	interactive := flag.Bool("interactive", false, "enable the local terminal more menu")
-	showVersion := flag.Bool("version", false, "print Afterglow version and exit")
+	showVersion := flag.Bool("version", false, "print Lanowatch version and exit")
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(version)
@@ -736,7 +736,7 @@ func main() {
 		}
 	}()
 	defer close(finished)
-	log.Printf("Afterglow listening on %s", listener.Addr())
+	log.Printf("Lanowatch listening on %s", listener.Addr())
 	connectURL := ""
 	if public != nil {
 		connectURL = public.String()

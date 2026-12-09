@@ -1,6 +1,12 @@
 'use strict';
 const {app, BrowserWindow, WebContentsView, ipcMain, session, Menu, screen} = require('electron');
 const {join} = require('node:path');
+const {mkdirSync} = require('node:fs');
+// Keep the same Electron profile and session storage through the visible rename.
+const legacyProfile = join(app.getPath('appData'), 'Afterglow');
+mkdirSync(legacyProfile, {recursive:true});
+app.setPath('userData', legacyProfile);
+app.setName('Lanowatch');
 const {pathToFileURL} = require('node:url');
 const {randomUUID} = require('node:crypto');
 const {allowedNavigation, serverOrigin} = require('./origin.cjs');
@@ -83,7 +89,7 @@ function loadServer(value, name) {
   wc.on('did-navigate', (_e,url,code)=>{
     if (loadEpoch !== mine) return;
     if(!safe(url) || code >= 400) {
-      showError('The server returned an error. Check the address and confirm Afterglow is running.');
+      showError('The server returned an error. Check the address and confirm Lanowatch is running.');
     }
   });
   wc.on('did-fail-load', (_e, code, _detail, _url, isMainFrame)=>{
@@ -112,7 +118,7 @@ function loadServer(value, name) {
     if (clean) url.hash = new URLSearchParams({name:clean}).toString().replace(/\+/g, '%20');
   }
   wc.loadURL(url.href).catch(()=>{
-    if(loadEpoch===mine && !attached) showError('Can’t open this Afterglow server. If it’s on the Internet, use its valid HTTPS address.');
+    if(loadEpoch===mine && !attached) showError('Can’t open this Lanowatch server. If it’s on the Internet, use its valid HTTPS address.');
   });
   return true;
 }
@@ -141,7 +147,7 @@ ipcMain.handle('ag:window', (event, action)=>{
 function createWindow() {
   const size=mac ? screen.getPrimaryDisplay().workAreaSize : null;
   window=new BrowserWindow({
-    title:'Afterglow', icon:join(__dirname,'shell','mark.png'),
+    title:'Lanowatch', icon:join(__dirname,'shell','mark.png'),
     width:size ? Math.min(1280,Math.max(520,size.width-50)) : 1280,
     height:size ? Math.min(850,Math.max(420,size.height-50)) : 850,
     minWidth:520, minHeight:420, show:false,

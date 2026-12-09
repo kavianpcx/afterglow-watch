@@ -50,7 +50,8 @@ import java.util.Collections;
 public final class MainActivity extends Activity {
     private static final int PICK_VIDEO = 1101;
     private static final String LAST_URL = "last_server_addr";
-    private static final String RELEASES = "https://github.com/kavianpcx/afterglow-watch/releases";
+    private static final String RELEASES = "https://github.com/kavianpcx/lanowatch/releases";
+    private static final String LEGACY_RELEASES = "https://github.com/kavianpcx/afterglow-watch/releases";
     private static final int BASE = 0xff151118, PANEL = 0xff211a24, BORDER = 0xff4b394e;
     private static final int TEXT = 0xfffcf6f7, MUTED = 0xffd0bcc8, ACCENT = 0xffff5966;
     private FrameLayout root, body;
@@ -85,7 +86,7 @@ public final class MainActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setPadding(dp(16),dp(8),dp(16),dp(6));
         bar.setBackgroundColor(BASE);
-        TextView brand = text("▶  Afterglow",19,TEXT,true);
+        TextView brand = text("▶  Lanowatch",19,TEXT,true);
         bar.addView(brand,new LinearLayout.LayoutParams(0,dp(48),1));
         brand.setGravity(Gravity.CENTER_VERTICAL);
         brand.setSingleLine(true);brand.setEllipsize(TextUtils.TruncateAt.END);
@@ -149,7 +150,7 @@ public final class MainActivity extends Activity {
         TextView label=text("•  PRIVATE CINEMA",12,ACCENT,true);label.setLetterSpacing(0.13f);
         stacked(layout,label,0,-2);
         stacked(layout,text("Movie night, together.",34,TEXT,true),8,-2);
-        TextView copy=text("Paste the address printed by your Afterglow server or sent by a friend. A server address takes you to its shared room; you don’t need a room code.",16,MUTED,false);
+        TextView copy=text("Paste the address printed by your Lanowatch server or sent by a friend. Direct mode joins without a room code. A Shared server lets you create a room or enter its code.",16,MUTED,false);
         copy.setLineSpacing(dp(2),1);
         stacked(layout,copy,10,-2);
         LinearLayout card=column();card.setPadding(dp(16),dp(14),dp(16),dp(16));card.setBackground(box(PANEL,BORDER,16));
@@ -234,8 +235,12 @@ public final class MainActivity extends Activity {
         if(address==null)return;
         ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);
         if(clipboard==null)return;
-        clipboard.setPrimaryClip(ClipData.newPlainText("Afterglow server",address.origin.toString()));
+        clipboard.setPrimaryClip(ClipData.newPlainText("Lanowatch server",address.origin.toString()));
         if(Build.VERSION.SDK_INT<33)Toast.makeText(this,"Server URL copied",Toast.LENGTH_SHORT).show();
+    }
+
+    private static boolean releasePage(String url, String releases) {
+        return url.equals(releases) || url.matches(java.util.regex.Pattern.quote(releases) + "/tag/v[0-9]+\\.[0-9]+\\.[0-9]+");
     }
 
     private final class RoomWebClient extends WebViewClient {
@@ -244,11 +249,10 @@ public final class MainActivity extends Activity {
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             String url=request.getUrl().toString();
             if(target.allowsPage(url)) return false;
-            if(request.isForMainFrame() && request.hasGesture() && url.startsWith(RELEASES)
-                    && Uri.parse(RELEASES).getHost().equals(Uri.parse(url).getHost())
-                    && (url.equals(RELEASES)||url.matches(RELEASES+"/tag/v[0-9]+\\.[0-9]+\\.[0-9]+"))){
+            if(request.isForMainFrame() && request.hasGesture()
+                    && (releasePage(url,RELEASES) || releasePage(url,LEGACY_RELEASES))){
                 new AlertDialog.Builder(MainActivity.this).setTitle("Open GitHub releases?")
-                    .setMessage("This opens the official release page outside Afterglow.")
+                    .setMessage("This opens the official release page outside Lanowatch.")
                     .setNegativeButton("Cancel",null).setPositiveButton("Open",(d,b)->{
                         try {startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}
                         catch(ActivityNotFoundException ignored){}
@@ -276,7 +280,7 @@ public final class MainActivity extends Activity {
         @Override public void onReceivedHttpError(WebView view,WebResourceRequest request,WebResourceResponse response) {
             if(web==view && request.isForMainFrame()){
                 int code=response.getStatusCode();
-                view.post(()->{if(web==view)showConnect("The server returned HTTP "+code+". Ask the operator to check the Afterglow address.");});
+                view.post(()->{if(web==view)showConnect("The server returned HTTP "+code+". Ask the operator to check the Lanowatch address.");});
             }
         }
     }

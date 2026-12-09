@@ -11,19 +11,34 @@ Unicode true
   !error "Provide the setup executable output path"
 !endif
 !define APP_REG "Software\Microsoft\Windows\CurrentVersion\Uninstall\Afterglow Watch"
-!define SHORTCUT_FILE "Afterglow Watch.lnk"
+!define SHORTCUT_FILE "Lanowatch.lnk"
+!define LEGACY_SHORTCUT_FILE "Afterglow Watch.lnk"
+
+!macro RemoveManagedDesktopShortcut LINK KEY
+  ClearErrors
+  ReadRegDWORD $0 HKCU "${APP_REG}" "${KEY}"
+  ${IfNot} ${Errors}
+  ${AndIf} $0 == 1
+  ${AndIf} $DESKTOP != ""
+    ClearErrors
+    Delete "$DESKTOP\${LINK}"
+    ${IfNot} ${FileExists} "$DESKTOP\${LINK}"
+      DeleteRegValue HKCU "${APP_REG}" "${KEY}"
+    ${EndIf}
+  ${EndIf}
+!macroend
 
 Var DesktopShortcutChoice
 Var DesktopShortcutCheckbox
 
-Name "Afterglow Watch"
+Name "Lanowatch"
 OutFile "${OUTFILE_PATH}"
 RequestExecutionLevel user
 InstallDir "$LOCALAPPDATA\Programs\Afterglow Watch"
 SetCompressor zlib
 VIProductVersion "0.2.1.0"
-VIAddVersionKey "ProductName" "Afterglow Watch"
-VIAddVersionKey "FileDescription" "Afterglow Watch Setup"
+VIAddVersionKey "ProductName" "Lanowatch"
+VIAddVersionKey "FileDescription" "Lanowatch Setup"
 VIAddVersionKey "FileVersion" "0.2.1"
 VIAddVersionKey "LegalCopyright" "Copyright (c) 2026 Kavian PCX"
 
@@ -60,13 +75,13 @@ Function .onInit
 FunctionEnd
 
 Function ShortcutPage
-  !insertmacro MUI_HEADER_TEXT "Choose shortcuts" "Choose how to open Afterglow Watch."
+  !insertmacro MUI_HEADER_TEXT "Choose shortcuts" "Choose how to open Lanowatch."
   nsDialogs::Create 1018
   Pop $0
   ${If} $0 == error
     Abort
   ${EndIf}
-  ${NSD_CreateLabel} 0 0 100% 24u "Afterglow Watch always adds a shortcut to your Start menu."
+  ${NSD_CreateLabel} 0 0 100% 24u "Lanowatch always adds a shortcut to your Start menu."
   Pop $0
   ${NSD_CreateCheckbox} 0 36u 100% 13u "Create a desktop shortcut"
   Pop $DesktopShortcutCheckbox
@@ -78,7 +93,7 @@ Function ShortcutPageLeave
   ${NSD_GetState} $DesktopShortcutCheckbox $DesktopShortcutChoice
 FunctionEnd
 
-Section "Afterglow Watch"
+Section "Lanowatch"
   SetOutPath "$INSTDIR\client"
   File /r "${CLIENT_DIR}\*"
   SetOutPath "$INSTDIR"
@@ -86,33 +101,30 @@ Section "Afterglow Watch"
   # These shell variables follow the current user's redirected Known Folders.
   # CreateShortCut takes the working directory from $OUTDIR.
   SetOutPath "$INSTDIR\client"
-  CreateDirectory "$SMPROGRAMS\Afterglow Watch"
-  CreateShortCut "$SMPROGRAMS\Afterglow Watch\${SHORTCUT_FILE}" "$INSTDIR\client\Afterglow.exe"
+  CreateDirectory "$SMPROGRAMS\Lanowatch"
+  ClearErrors
+  CreateShortCut "$SMPROGRAMS\Lanowatch\${SHORTCUT_FILE}" "$INSTDIR\client\Afterglow.exe"
+  ${IfNot} ${Errors}
+    Delete "$SMPROGRAMS\Afterglow Watch\${LEGACY_SHORTCUT_FILE}"
+    RMDir "$SMPROGRAMS\Afterglow Watch"
+  ${EndIf}
   ${If} $DesktopShortcutChoice == ${BST_CHECKED}
     ${If} $DESKTOP != ""
       ClearErrors
       CreateShortCut "$DESKTOP\${SHORTCUT_FILE}" "$INSTDIR\client\Afterglow.exe"
       ${If} ${Errors}
-        DetailPrint "Couldn't create the desktop shortcut. Use the Afterglow Watch Start menu shortcut."
+        DetailPrint "Couldn't create the desktop shortcut. Use the Lanowatch Start menu shortcut."
       ${Else}
-        WriteRegDWORD HKCU "${APP_REG}" "DesktopShortcutManaged" 1
+        WriteRegDWORD HKCU "${APP_REG}" "LanowatchDesktopShortcutManaged" 1
+        !insertmacro RemoveManagedDesktopShortcut "${LEGACY_SHORTCUT_FILE}" "DesktopShortcutManaged"
       ${EndIf}
     ${EndIf}
   ${Else}
-    ClearErrors
-    ReadRegDWORD $0 HKCU "${APP_REG}" "DesktopShortcutManaged"
-    ${IfNot} ${Errors}
-    ${AndIf} $0 == 1
-    ${AndIf} $DESKTOP != ""
-      ClearErrors
-      Delete "$DESKTOP\${SHORTCUT_FILE}"
-      ${IfNot} ${FileExists} "$DESKTOP\${SHORTCUT_FILE}"
-        DeleteRegValue HKCU "${APP_REG}" "DesktopShortcutManaged"
-      ${EndIf}
-    ${EndIf}
+    !insertmacro RemoveManagedDesktopShortcut "${SHORTCUT_FILE}" "LanowatchDesktopShortcutManaged"
+    !insertmacro RemoveManagedDesktopShortcut "${LEGACY_SHORTCUT_FILE}" "DesktopShortcutManaged"
   ${EndIf}
   WriteRegDWORD HKCU "${APP_REG}" "DesktopShortcutChoice" $DesktopShortcutChoice
-  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Afterglow Watch" "DisplayName" "Afterglow Watch"
+  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Afterglow Watch" "DisplayName" "Lanowatch"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Afterglow Watch" "DisplayVersion" "0.2.1"
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Afterglow Watch" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\Afterglow Watch" "DisplayIcon" "$INSTDIR\client\Afterglow.exe"
@@ -121,14 +133,11 @@ SectionEnd
 Section "Uninstall"
   SetShellVarContext current
   StrCpy $INSTDIR "$LOCALAPPDATA\Programs\Afterglow Watch"
-  Delete "$SMPROGRAMS\Afterglow Watch\${SHORTCUT_FILE}"
-  ClearErrors
-  ReadRegDWORD $0 HKCU "${APP_REG}" "DesktopShortcutManaged"
-  ${IfNot} ${Errors}
-  ${AndIf} $0 == 1
-  ${AndIf} $DESKTOP != ""
-    Delete "$DESKTOP\${SHORTCUT_FILE}"
-  ${EndIf}
+  Delete "$SMPROGRAMS\Lanowatch\${SHORTCUT_FILE}"
+  Delete "$SMPROGRAMS\Afterglow Watch\${LEGACY_SHORTCUT_FILE}"
+  !insertmacro RemoveManagedDesktopShortcut "${SHORTCUT_FILE}" "LanowatchDesktopShortcutManaged"
+  !insertmacro RemoveManagedDesktopShortcut "${LEGACY_SHORTCUT_FILE}" "DesktopShortcutManaged"
+  RMDir "$SMPROGRAMS\Lanowatch"
   RMDir "$SMPROGRAMS\Afterglow Watch"
   RMDir /r "$INSTDIR\client"
   Delete "$INSTDIR\Uninstall.exe"

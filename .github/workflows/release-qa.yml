@@ -50,7 +50,7 @@ jobs:
           echo "fdf105e1389406fff643046b38fc937ff0aab6fd7d65669cf240c7cf08e5bfcb  $archive" | sha256sum --check
           mkdir published-linux
           tar -xzf "$archive" -C published-linux
-          export AG_TEST_DESKTOP="$PWD/published-linux/Afterglow-linux-x64/Afterglow"
+          export AG_TEST_DESKTOP="$PWD/published-linux/Afterglow-linux-x64/Afterglow" AG_EXPECTED_DESKTOP_BRAND=Afterglow
           test -x "$AG_TEST_DESKTOP"
           export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_SHARED_SERVER=http://127.0.0.1:18125
           staging/afterglow --listen 127.0.0.1:18124 --room-mode direct &
@@ -94,7 +94,7 @@ jobs:
           if ((Get-FileHash .\Afterglow-Setup-v0.2.1-windows-amd64.exe -Algorithm SHA256).Hash -ne 'e8d84f27bc79c4ff0823bc83630f5a6bd41b5db4ca81ddb6cef281a68d037a2c') {
             throw 'Windows installer checksum mismatch.'
           }
-          .\installer\test-shortcuts.ps1 -Setup .\Afterglow-Setup-v0.2.1-windows-amd64.exe
+          .\installer\test-shortcuts.ps1 -Setup .\Afterglow-Setup-v0.2.1-windows-amd64.exe -LegacyBrand
       - name: Test the installed Windows client in Direct and Shared
         shell: pwsh
         run: |
@@ -103,6 +103,7 @@ jobs:
           $env:CGO_ENABLED='0'
           go build -trimpath -o staging/afterglow.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Go build failed' }
+          $env:AG_EXPECTED_DESKTOP_BRAND='Afterglow'
           $env:AG_TEST_DESKTOP="$env:LOCALAPPDATA\Programs\Afterglow Watch\client\Afterglow.exe"
           $env:AG_TEST_SERVER='http://127.0.0.1:18124'
           $env:AG_TEST_SHARED_SERVER='http://127.0.0.1:18125'
@@ -151,17 +152,17 @@ jobs:
           npm ci
           npm test
           npm run package:mac
-          app="$PWD/out/Afterglow-darwin-arm64/Afterglow.app"
-          test -x "$app/Contents/MacOS/Afterglow"
-          lipo -archs "$app/Contents/MacOS/Afterglow" | grep -Fx arm64
+          app="$PWD/out/Lanowatch-darwin-arm64/Lanowatch.app"
+          test -x "$app/Contents/MacOS/Lanowatch"
+          lipo -archs "$app/Contents/MacOS/Lanowatch" | grep -Fx arm64
           codesign --verify --deep --strict --verbose=2 "$app"
           archive="$GITHUB_WORKSPACE/dist/afterglow-client-v0.2.2-macos-arm64-preview.zip"
           ditto -c -k --sequesterRsrc --keepParent "$app" "$archive"
           stage="$RUNNER_TEMP/afterglow-from-zip"
           mkdir -p "$stage"
           ditto -x -k "$archive" "$stage"
-          codesign --verify --deep --strict --verbose=2 "$stage/Afterglow.app"
-          export AG_TEST_DESKTOP="$stage/Afterglow.app/Contents/MacOS/Afterglow"
+          codesign --verify --deep --strict --verbose=2 "$stage/Lanowatch.app"
+          export AG_TEST_DESKTOP="$stage/Lanowatch.app/Contents/MacOS/Lanowatch"
           export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_SHARED_SERVER=http://127.0.0.1:18125
           ../staging/afterglow --listen 127.0.0.1:18124 --room-mode direct &
           direct=$!

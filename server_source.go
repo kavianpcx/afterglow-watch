@@ -143,6 +143,6 @@ func fetchTrustedSource(ctx context.Context, u *url.URL, accept string) (*http.R
 		return nil, err
 	}
 	req.Header.Set("Accept", accept)
-	req.Header.Set("User-Agent", "Afterglow-Watch")
+	req.Header.Set("User-Agent", "Lanowatch")
 	return c.Do(req)
 }

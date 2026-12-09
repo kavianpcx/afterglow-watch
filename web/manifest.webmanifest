@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Afterglow Watch",
-  "short_name": "Afterglow",
+  "name": "Lanowatch",
+  "short_name": "Lanowatch",
   "description": "A private-by-invitation movie room for you and your friends.",
   "start_url": "/",
   "scope": "/",

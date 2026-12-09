@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Setup)
+param([Parameter(Mandatory=$true)][string]$Setup, [switch]$LegacyBrand)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $Setup = (Resolve-Path $Setup).Path
@@ -8,8 +8,9 @@ $uninstall = Join-Path $base 'Uninstall.exe'
 $desktop = [Environment]::GetFolderPath('DesktopDirectory', 'Create')
 $programs = [Environment]::GetFolderPath('Programs', 'Create')
 if (!$desktop -or !$programs) { throw 'Windows did not resolve current-user Known Folders.' }
-$desktopLink = Join-Path $desktop 'Afterglow Watch.lnk'
-$startLink = Join-Path $programs 'Afterglow Watch\Afterglow Watch.lnk'
+$brand = if ($LegacyBrand) { 'Afterglow Watch' } else { 'Lanowatch' }
+$desktopLink = Join-Path $desktop "$brand.lnk"
+$startLink = Join-Path $programs "$brand\$brand.lnk"
 $shell = New-Object -ComObject WScript.Shell
 function Invoke-Setup([string[]]$Switches) {
     $p = Start-Process -FilePath $Setup -ArgumentList $Switches -Wait -PassThru
@@ -134,12 +135,12 @@ for ($i=0; $i -lt 50; $i++) {
     if ($running.Count -gt 0) { break }
     Start-Sleep -Milliseconds 400
 }
-if ($running.Count -eq 0) { throw 'The actual Desktop shortcut did not open an Afterglow window.' }
+if ($running.Count -eq 0) { throw 'The actual Desktop shortcut did not open the expected client window.' }
 foreach ($p in $running) {
     [void]$p.CloseMainWindow()
     if (!$p.WaitForExit(7000)) { Stop-Process -Id $p.Id -Force }
 }
-Write-Host 'Launching the real Desktop .lnk opened the installed Afterglow window.'
+Write-Host 'Launching the real Desktop .lnk opened the installed client window.'
 
 Invoke-Setup @('/S','/NODESKTOP')
 if (Test-Path -LiteralPath $desktopLink) { throw 'Opting out during reinstall left a Desktop shortcut.' }

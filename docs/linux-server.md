@@ -6,16 +6,16 @@ You only set up the server on **one** computer. Friends install a client and pas
 
 ## 1. Download and unpack
 
-Download the Linux **server** archive from [v0.3.0 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.3.0). It is distinct from the Linux **client** archive.
+Download the Linux **server** archive from [v0.3.0 Releases](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.0). It is distinct from the Linux **client** archive. If an existing systemd service points to the old `afterglow` filename, update its `ExecStart` to the new `lanowatch` binary before restarting. Existing clients can keep the same server URL.
 
 ```bash
-mkdir -p ~/afterglow-server && cd ~/afterglow-server
-base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.3.0
-curl -fLO "$base/afterglow-server-v0.3.0-linux-amd64.tar.gz"
-curl -fLO "$base/SHA256SUMS.txt"
-grep -F '  afterglow-server-v0.3.0-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
-tar -xzf afterglow-server-v0.3.0-linux-amd64.tar.gz
-./afterglow --version
+mkdir -p ~/lanowatch-server && cd ~/lanowatch-server
+base=https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0
+curl -fLO "$base/lanowatch-server-v0.3.0-linux-amd64.tar.gz"
+curl -fLO "$base/LANOWATCH-SHA256SUMS.txt"
+grep -F '  lanowatch-server-v0.3.0-linux-amd64.tar.gz' LANOWATCH-SHA256SUMS.txt | sha256sum --strict -c -
+tar -xzf lanowatch-server-v0.3.0-linux-amd64.tar.gz
+./lanowatch --version
 ```
 
 ## 2. Optional: try it on the server computer only
@@ -23,7 +23,7 @@ tar -xzf afterglow-server-v0.3.0-linux-amd64.tar.gz
 ```bash
 sudo apt update
 sudo apt install ffmpeg
-./afterglow --listen 127.0.0.1:8080 --ffmpeg ffmpeg
+./lanowatch --listen 127.0.0.1:8080 --ffmpeg ffmpeg
 ```
 
 Leave this terminal open. Paste `http://127.0.0.1:8080` into the client **on the same computer**. A friend on a different computer cannot use that address: it always means their own computer. Leave off `--ffmpeg ffmpeg` if you only need browser-compatible MP4/WebM files.
@@ -41,10 +41,10 @@ For the public HTTPS path, the [README screenshot](../README.md#two-different-ho
    }
    ```
 
-3. Start Afterglow with the same hostname:
+3. Start Lanowatch with the same hostname:
 
    ```bash
-   ./afterglow --listen 127.0.0.1:8080 \
+   ./lanowatch --listen 127.0.0.1:8080 \
      --public-url https://watch.example.com --secure-cookies --ffmpeg ffmpeg
    ```
 
@@ -58,7 +58,7 @@ No server is hosted for you. The software doesn't purchase a domain, set up DNS,
 Find the Linux machine’s private IPv4 address with `hostname -I`. If it is `192.168.1.20`, for example:
 
 ```bash
-./afterglow --listen 0.0.0.0:8080 --public-url http://192.168.1.20:8080 --ffmpeg ffmpeg
+./lanowatch --listen 0.0.0.0:8080 --public-url http://192.168.1.20:8080 --ffmpeg ffmpeg
 ```
 
 Replace the example IP with yours. The server and both clients must be on the same trusted network so the clients can reach the server's private IP. Use the actual LAN address, not `127.0.0.1`. If `hostname -I` lists multiple addresses, use the IPv4 address of the interface connected to that network (not a container or VPN address). Allow TCP 8080 only from the trusted local network. Do not forward this cleartext port to the Internet.
@@ -70,7 +70,7 @@ Replace the example IP with yours. The server and both clients must be on the sa
 ## 4. In the client, in order
 
 1. Install the Windows Setup EXE, extract and run the Linux client, or install the Android preview APK on an authorized device. The browser remains an alternative.
-2. Open **Afterglow Watch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect**. In Direct mode, the native app enters automatically with no code; in Shared mode, it shows **Create room** and **Join room**. The browser asks you to select **Join watch party** in Direct mode.
+2. Open **Lanowatch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect**. In Direct mode, the native app enters automatically with no code; in Shared mode, it shows **Create room** and **Join room**. The browser asks you to select **Join watch party** in Direct mode.
 3. The first person in the default room is its host. The host can choose or drop the film. Wait for **Ready**, then press Play. If a browser or device blocks autoplay, tap the local play prompt.
 4. Use **Copy server URL** to share the address of the server you're connected to. The server URL does not include a room code. In Shared, send the separate code as well.
 5. Everyone can pause and seek for the room. Volume and mute are local; use the chat field, emoji menu and player as usual.
@@ -82,18 +82,18 @@ Replace the example IP with yours. The server and both clients must be on the sa
 **Shared** is for multiple separate watch parties on one server. Before starting on Linux, you can select it with `--room-mode shared`:
 
 ```bash
-./afterglow --listen 127.0.0.1:8080 --room-mode shared --ffmpeg ffmpeg
+./lanowatch --listen 127.0.0.1:8080 --room-mode shared --ffmpeg ffmpeg
 ```
 
 Or launch the foreground server with its terminal menu available:
 
 ```bash
-./afterglow --listen 127.0.0.1:8080 --interactive --ffmpeg ffmpeg
+./lanowatch --listen 127.0.0.1:8080 --interactive --ffmpeg ffmpeg
 ```
 
 Type `more` at the console and press Enter. Press **2** then Enter for **Shared** or **1** then Enter for **Direct**. A mode change is only allowed when there are no active rooms. The console prints the current mode and repeats the `CONNECT URL`; changing the mode does not alter that address. In a systemd service, omit `--interactive` and set `--room-mode` explicitly.
 
-![Linux terminal showing the real Afterglow room-mode menu and unchanged connection URL](linux-room-mode.webp)
+![Linux terminal showing the server room-mode menu and unchanged connection URL](linux-room-mode.webp)
 
 In the native client, paste that URL and click **Connect**. On a shared server:
 
@@ -112,7 +112,7 @@ Video and subtitle link import are off by default. An operator can add exact hos
 --video-source-hosts media.your-domain.tld,files.your-domain.tld
 ```
 
-Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Afterglow to apply the setting. The link needs to return the video itself or a UTF-8 SRT/WebVTT file over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same respective size limits as uploads apply (512 KB for a shared subtitle). The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Afterglow.
+Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Lanowatch to apply the setting. The link needs to return the video itself or a UTF-8 SRT/WebVTT file over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same respective size limits as uploads apply (512 KB for a shared subtitle). The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Lanowatch.
 
 Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#two-different-homes-both-clients-connect-to-the-same-vps), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](../README.md#watch-a-video-from-a-link).
 

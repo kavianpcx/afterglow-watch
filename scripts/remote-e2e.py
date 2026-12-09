@@ -172,7 +172,7 @@ def afterglow(binary, origin, mode, tmp):
         end = time.monotonic() + 10
         while time.monotonic() < end:
             output = log.read_text()
-            match = re.search(r"Afterglow listening on 127\.0\.0\.1:(\d+)", output)
+            match = re.search(r"(?:Lanowatch|Afterglow) listening on 127\.0\.0\.1:(\d+)", output)
             if match and f"CONNECT URL: {origin}" in output:
                 yield int(match.group(1))
                 return

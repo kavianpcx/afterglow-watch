@@ -55,7 +55,7 @@ function paintFormats(){
 async function loadConfig(){
   const result=await request('/api/config');
   const mode=result.roomMode==='shared'?'shared':result.roomMode==='direct'||result.roomMode==null&&result.directRoom===true?'direct':null;
-  if(!mode)throw Error('This address did not report an Afterglow room mode. Confirm the server URL.');
+  if(!mode)throw Error('This address did not report an Lanowatch room mode. Confirm the server URL.');
   config.mode=mode;config.directAllowed=mode==='direct'&&result.directRoom===true;
   config.serverURL=typeof result.serverURL==='string'?result.serverURL:null;
   const extensions=Array.isArray(result.extensions)?result.extensions.filter(ext=>typeof ext==='string'&&/^[a-z0-9]{2,6}$/.test(ext)).slice(0,35):[];
@@ -80,7 +80,7 @@ function renderLobby(){
     $('joinHint').textContent='Enter this server’s screening with an optional display name.';
   }else{
     $('joinTitle').textContent='Connect to the screening';
-    $('joinHint').textContent=initializing?'Checking how this Afterglow server welcomes guests.':'Confirm the server address and try again.';
+    $('joinHint').textContent=initializing?'Checking how this Lanowatch server welcomes guests.':'Confirm the server address and try again.';
   }
 }
 async function initialize({autoConnect=nativeEntry}={}){
@@ -140,7 +140,7 @@ function applyMembership(joined){
   $('pickHero').hidden=!joined.host;$('pick').hidden=true;$('placeholder').hidden=false;$('controls').hidden=true;
   $('emptyTitle').textContent=joined.host?'Bring a film to the room':'Nothing on screen yet';
   $('emptyText').textContent=joined.host?'Drop a video here or choose a supported file.':'The host will add a video when they’re ready.';
-  document.title='The screening room • Afterglow';notice(''); status('Joining room…','retry');
+  document.title='The screening room • Lanowatch';notice(''); status('Joining room…','retry');
   history.replaceState(null,'',lobbyURL(joined.defaultRoom?'':joined.code));
   poll(epoch);
 }
@@ -153,7 +153,7 @@ function depart(message=''){
   input.value='';emojiOpen(false);$('inviteValue').value='';$('actualRoomCode').textContent='';
   $('memberCount').textContent='0';$('members').replaceChildren();$('chatLog').replaceChildren();
   $('mediaTitle').textContent='No film queued';$('playStatus').textContent='Waiting for video';$('sceneHint').textContent='Invite your friends while you get settled.';
-  document.title='Afterglow • Watch together';$('name').value=stored(nameKey)||'';
+  document.title='Lanowatch • Watch together';$('name').value=stored(nameKey)||'';
   history.replaceState(null,'',lobbyURL());status('Self-hosted');$('name').focus();
   if(config.mode==='shared'){$('joinCode').value='';$('codeHelp').hidden=true;$('joinCode').removeAttribute('aria-invalid');}
 }

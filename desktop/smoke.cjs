@@ -1,5 +1,5 @@
 'use strict';
-// Run against a real Afterglow server; this is not a mocked renderer test.
+// Run against a real Lanowatch server; this is not a mocked renderer test.
 const { _electron: electron, expect } = require('playwright/test');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 (async()=>{
   const base = process.env.AG_TEST_SERVER;
   const shared = process.env.AG_TEST_SHARED_SERVER;
-  assert.ok(base,'Set AG_TEST_SERVER to the address of a running Afterglow v0.2.0 server.');
+  assert.ok(base,'Set AG_TEST_SERVER to the address of a running Lanowatch server.');
   const executablePath = process.env.AG_TEST_DESKTOP ? resolve(process.env.AG_TEST_DESKTOP) : undefined;
   const args = [...(process.env.AG_TEST_HEADLESS_FLAGS ? ['--disable-dev-shm-usage'] : []), ...(executablePath ? [] : ['.'])];
   const app = await electron.launch({executablePath, args, timeout:30000});
@@ -19,7 +19,7 @@ const assert = require('node:assert/strict');
       const w=BrowserWindow.getAllWindows()[0];
       return w.getTitle();
     });
-    assert.equal(await root,'Afterglow');
+    assert.equal(await root,process.env.AG_EXPECTED_DESKTOP_BRAND || 'Lanowatch');
     if (!process.env.AG_TEST_NO_WM) {
       const byName = name => chrome.getByRole('button',{name,exact:true});
       const winState = () => app.evaluate(({BrowserWindow})=>{

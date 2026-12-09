@@ -22,6 +22,8 @@ public final class ServerAddressTest {
         check(!server.allowsPage("https://watch.example.com.other.invalid/"));
         check(server.allowsResource("https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest"));
         check(!server.allowsPage("https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest"));
+        check(server.allowsResource("https://api.github.com/repos/kavianpcx/lanowatch/releases/latest"));
+        check(!server.allowsPage("https://api.github.com/repos/kavianpcx/lanowatch/releases/latest"));
         same("https://192.168.1.25:8443/?connect=1", ServerAddress.parse("192.168.1.25:8443").launchUrl());
         same("http://10.0.2.2:8080/?connect=1", ServerAddress.parse("http://10.0.2.2:8080/").launchUrl());
         same("http://[::1]:8080/?connect=1", ServerAddress.parse("http://[::1]:8080/").launchUrl());

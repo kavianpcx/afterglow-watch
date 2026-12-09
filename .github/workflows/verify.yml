@@ -28,17 +28,19 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist staging
-          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o staging/afterglow .
-          server_version="$(staging/afterglow --version)"
+          CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o staging/lanowatch .
+          server_version="$(staging/lanowatch --version)"
           [[ "$server_version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           cp LICENSE README.md staging/
-          tar -czf "dist/afterglow-server-v$server_version-linux-amd64.tar.gz" -C staging .
+          tar -czf "dist/lanowatch-server-v$server_version-linux-amd64.tar.gz" -C staging .
           cd desktop
           npm ci
           npm test
           npm run package:linux
-          test -x out/Afterglow-linux-x64/Afterglow
-          tar -czf ../dist/afterglow-client-v0.2.0-linux-amd64.tar.gz -C out Afterglow-linux-x64
+          test -x out/Lanowatch-linux-x64/Lanowatch
+          tar -czf "../dist/lanowatch-client-v$server_version-linux-amd64.tar.gz" -C out Lanowatch-linux-x64
+          cd ../dist
+          sha256sum "lanowatch-server-v$server_version-linux-amd64.tar.gz" "lanowatch-client-v$server_version-linux-amd64.tar.gz" > LANOWATCH-SHA256SUMS.txt
       - name: Exercise browser and Linux desktop with real server
         run: |
           set -eu
@@ -46,22 +48,22 @@ jobs:
           /usr/bin/python3 scripts/demo-frame.py /tmp/afterglow-demo.png
           ffmpeg -loglevel error -loop 1 -framerate 24 -i /tmp/afterglow-demo.png -f lavfi -i 'sine=frequency=196:sample_rate=44100' -t 25 -vf 'scale=960:540,format=yuv420p' -threads 2 -c:v libx264 -af 'volume=0.035' -c:a aac -movflags +faststart /tmp/afterglow-demo.mp4
           ffmpeg -loglevel error -i /tmp/afterglow-demo.mp4 -t 9 -c copy /tmp/Converted.mkv
-          staging/afterglow --listen 127.0.0.1:18124 --ffmpeg ffmpeg &
+          staging/lanowatch --listen 127.0.0.1:18124 --ffmpeg ffmpeg &
           p=$!
           trap 'kill "$p" 2>/dev/null || true' EXIT
           curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:18124/ >/dev/null
           CHROMIUM="$(command -v google-chrome)" DEMO_VIDEO=/tmp/afterglow-demo.mp4 TRANSCODE_VIDEO=/tmp/Converted.mkv npm run test:browser
-          staging/afterglow --listen 127.0.0.1:18125 --room-mode shared &
+          staging/lanowatch --listen 127.0.0.1:18125 --room-mode shared &
           shared=$!
           trap 'kill "$p" "$shared" 2>/dev/null || true' EXIT
           curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:18125/api/config >/dev/null
           CHROMIUM="$(command -v google-chrome)" node scripts/shared-browser-test.cjs
-          export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_DESKTOP="$PWD/desktop/out/Afterglow-linux-x64/Afterglow"
+          export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_DESKTOP="$PWD/desktop/out/Lanowatch-linux-x64/Lanowatch"
           cd desktop
           xvfb-run -a bash -c 'openbox >/tmp/afterglow-openbox.log 2>&1 & exec npm run test:native'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: afterglow-linux
+          name: lanowatch-linux
           path: dist/*
           if-no-files-found: error
           compression-level: 0
@@ -85,7 +87,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory dist,staging
           $env:CGO_ENABLED = "0"
-          go build -trimpath -o staging/afterglow.exe .
+          go build -trimpath -o staging/lanowatch.exe .
           if ($LASTEXITCODE -ne 0) { throw 'Windows smoke server build failed' }
           Push-Location desktop
           npm ci
@@ -97,16 +99,15 @@ jobs:
           Pop-Location
           $compiler = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           if (!(Test-Path $compiler)) { throw 'NSIS was not found on the Windows runner' }
-          $clientDir = (Resolve-Path .\desktop\out\Afterglow-win32-x64).Path
-          $setup = "$PWD\dist\Afterglow-Setup-v0.2.1-windows-amd64.exe"
+          $clientDir = (Resolve-Path .\desktop\out\Lanowatch-win32-x64).Path
+          $setup = "$PWD\dist\Lanowatch-Setup-v0.2.1-windows-amd64.exe"
           & $compiler "/DCLIENT_DIR=$clientDir" "/DOUTFILE_PATH=$setup" .\installer\windows.nsi
           if ($LASTEXITCODE -ne 0 -or !(Test-Path $setup)) { throw 'NSIS compile failed' }
-          $op=Start-Process $setup -Wait -PassThru -ArgumentList '/S'
-          if ($op.ExitCode -ne 0) { throw 'NSIS install failed' }
+          .\installer\test-shortcuts.ps1 -Setup $setup
           $env:AG_TEST_DESKTOP="$env:LOCALAPPDATA\Programs\Afterglow Watch\client\Afterglow.exe"
           $env:AG_TEST_SERVER='http://127.0.0.1:18124'
           if (!(Test-Path $env:AG_TEST_DESKTOP)) { throw 'Installed client missing' }
-          $server=Start-Process .\staging\afterglow.exe -ArgumentList '--listen','127.0.0.1:18124' -PassThru
+          $server=Start-Process .\staging\lanowatch.exe -ArgumentList '--listen','127.0.0.1:18124' -PassThru
           try {
             $r=$null
             for($i=0; $i -lt 12 -and $null -eq $r; $i++) {
@@ -123,7 +124,7 @@ jobs:
           }
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: afterglow-windows
+          name: lanowatch-windows
           path: dist/*.exe
           if-no-files-found: error
           compression-level: 0
@@ -189,10 +190,10 @@ jobs:
           export AFTERGLOW_EMULATOR_PID="$device"
           timeout 260 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" | grep -qx 1; do kill -0 "$AFTERGLOW_EMULATOR_PID" || exit 1; sleep 3; done'
           adb shell input keyevent 82
-          bash android/smoke.sh "$PWD/dist/afterglow-client-v0.2.0-android-preview.apk"
+          bash android/smoke.sh "$PWD/dist/lanowatch-client-v0.2.0-android-preview.apk"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: afterglow-android
+          name: lanowatch-android
           path: dist/*.apk
           if-no-files-found: error
           compression-level: 0

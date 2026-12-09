@@ -14,7 +14,8 @@ if (platform === 'darwin' && process.platform !== 'darwin') {
   const appPackage = require('./package.json');
   const mac = platform === 'darwin';
   const paths=await packager({
-    dir:__dirname, name:'Afterglow', platform, arch,
+    dir:__dirname, name:'Lanowatch', platform, arch,
+    ...(platform==='win32' ? {executableName:'Afterglow'} : {}),
     electronVersion:appPackage.devDependencies.electron, out:resolve(__dirname,'out'),
     overwrite:true, asar:true, prune:true,
     icon: platform==='win32' ? resolve(__dirname,'shell','mark.ico')
@@ -22,7 +23,7 @@ if (platform === 'darwin' && process.platform !== 'darwin') {
     ...(mac ? {
       appBundleId: 'io.github.kavianpcx.afterglow-watch',
       appCategoryType: 'public.app-category.entertainment',
-      usageDescription: {LocalNetwork:'Afterglow connects to the movie-night server address you provide.'},
+      usageDescription: {LocalNetwork:'Lanowatch connects to the movie-night server address you provide.'},
       osxSign: {
         identity:'-', identityValidation:false, preAutoEntitlements:false,
         hardenedRuntime:false, timestamp:'none', continueOnError:false

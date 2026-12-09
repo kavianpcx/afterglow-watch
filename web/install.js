@@ -3,9 +3,13 @@
   if ('serviceWorker' in navigator && window.isSecureContext) {
     navigator.serviceWorker.register('/sw.js').catch(() => {});
   }
-  const repo = 'https://github.com/kavianpcx/afterglow-watch';
+  // The already-published Android WebView allows only the original release
+  // endpoints. GitHub redirects the old slug to the same renamed repository.
+  const legacyAndroid = /\bAndroid\b/.test(navigator.userAgent) && /\bwv\b/.test(navigator.userAgent);
+  const repoPath = legacyAndroid ? 'kavianpcx/afterglow-watch' : 'kavianpcx/lanowatch';
+  const repo = 'https://github.com/' + repoPath;
   const releases = repo + '/releases';
-  const current = '0.2.2';
+  const current = '0.3.0';
   const version = /^v?(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/;
   let dialog;
   function showUpdateDialog() {
@@ -24,7 +28,7 @@
     dialog.showModal();
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), 5000);
-    fetch('https://api.github.com/repos/kavianpcx/afterglow-watch/releases/latest',
+    fetch('https://api.github.com/repos/' + repoPath + '/releases/latest',
       {credentials:'omit', referrerPolicy:'no-referrer', signal:timeout.signal})
       .then(async r => {
         if (!r.ok) throw new Error('release unavailable');
