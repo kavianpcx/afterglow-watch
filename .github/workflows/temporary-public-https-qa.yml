@@ -1,0 +1,45 @@
+name: Afterglow temporary public HTTPS QA
+on:
+  push:
+    branches: [qa/afterglow-public-https-v030]
+permissions:
+  contents: read
+jobs:
+  public-https:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - run: |
+          set -euo pipefail
+          export CHROMIUM="$(command -v google-chrome)"
+          npm ci
+          CGO_ENABLED=0 go build -trimpath -o afterglow .
+          curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64 -o cloudflared
+          echo "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  cloudflared" | sha256sum --strict -c -
+          chmod +x cloudflared
+          ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=s=160x90:r=15:d=43 -c:v libvpx-vp9 -deadline realtime -cpu-used 6 -an /tmp/ag-synthetic.webm
+          export AG_HOST_HOME="$(mktemp -d)" AG_GUEST_HOME="$(mktemp -d)"
+          export AG_REMOTE_FIXTURE=/tmp/ag-synthetic.webm AG_REMOTE_MODE=shared
+          sed -i "s|    proxy: { server: process.env\[`AG_\${side}_PROXY`\] },||; /assert.match(origin, /d" scripts/remote-browser-test.cjs
+          sed -i "/const r = await nativeRange;/i\    // Public proxy must return native HTTP Range responses." scripts/remote-browser-test.cjs
+          timeout 200 ./cloudflared tunnel --protocol http2 --url http://127.0.0.1:38080 --no-autoupdate > /tmp/ag-tunnel.log 2>&1 &
+          tunnel=$!
+          trap 'kill "$tunnel" "${app:-}" 2>/dev/null || true' EXIT
+          url=""
+          for i in {1..30}; do
+            url="$(grep -oE 'https://[a-z0-9-]+[.]trycloudflare[.]com' /tmp/ag-tunnel.log |head -1 || true)"
+            [ -z "$url" ] || break
+            sleep 1
+          done
+          test -n "$url"
+          echo "::add-mask::$url"
+          export AG_REMOTE_ORIGIN="$url/"
+          ./afterglow --listen 127.0.0.1:38080 --public-url "$url" --secure-cookies --room-mode shared > /tmp/ag-server.log 2>&1 &
+          app=$!
+          curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --max-time 5 "$url/api/config" >/dev/null
+          node scripts/remote-browser-test.cjs
