@@ -61,12 +61,16 @@ Find the Linux machine’s private IPv4 address with `hostname -I`. If it is `19
 ./afterglow --listen 0.0.0.0:8080 --public-url http://192.168.1.20:8080 --ffmpeg ffmpeg
 ```
 
-Replace the example IP with yours. Both devices must be on the same trusted network and the server firewall must allow the connection from that network. Paste the printed address including `http://` into the app. Do not forward this cleartext port to the Internet; use the HTTPS option for remote viewers.
+Replace the example IP with yours. The server and both clients must be on the same trusted network so the clients can reach the server's private IP. Use the actual LAN address, not `127.0.0.1`. If `hostname -I` lists multiple addresses, use the IPv4 address of the interface connected to that network (not a container or VPN address). Allow TCP 8080 only from the trusted local network. Do not forward this cleartext port to the Internet.
+
+1. On a second device, open the printed URL in a browser first. If it doesn't open, check the IP, the Linux firewall, and whether guest Wi-Fi isolates devices.
+2. In the native client, paste exactly that URL, including `http://`, and select **Connect**. In the default Direct mode the screening room opens without a code.
+3. Connect from another client with the same URL. Send a chat message to confirm both arrived in the same room.
 
 ## 4. In the client, in order
 
 1. Install the Windows Setup EXE, extract and run the Linux client, or install the Android preview APK on an authorized device. The browser remains an alternative.
-2. Open **Afterglow Watch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect** to enter the screening room automatically. You do not need a separate room code.
+2. Open **Afterglow Watch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect**. In Direct mode, the native app enters automatically with no code; in Shared mode, it shows **Create room** and **Join room**. The browser asks you to select **Join watch party** in Direct mode.
 3. The first person in the default room is its host. The host can choose or drop the film. Wait for **Ready**, then press Play. If a browser or device blocks autoplay, tap the local play prompt.
 4. Use **Copy server URL** to share the address of the server you're connected to. The server URL does not include a room code. In Shared, send the separate code as well.
 5. Everyone can pause and seek for the room. Volume and mute are local; use the chat field, emoji menu and player as usual.
