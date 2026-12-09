@@ -58,3 +58,16 @@ html[data-native-shared] #lobby .lobbycard label:not(.srOnly){margin-top:16px}
 html[data-native-shared] #lobby .serverBadge{margin-bottom:9px}
 html[data-native-shared] #lobby .sharedEntry .rule{margin-block:8px}
 }
+
+/* Fullscreen only gets a short noninteractive toast. Decisions stay below the player. */
+.pendingVideo{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px;margin:.5rem 0;padding:10px 12px;background:#1a171f;border:1px solid #5b4454;border-radius:12px;color:#fff}
+[data-afg-player-fullscreen] .pendingVideo{display:none!important}
+.proposalToast{position:absolute;z-index:7;inset:clamp(12px,2.4vw,25px) clamp(12px,2.4vw,25px) auto auto;max-width:min(312px,calc(100% - 24px));padding:9px 12px;background:#1a171fea;border:1px solid #735568;border-radius:9px;box-shadow:0 10px 32px #0007;color:#fff;pointer-events:none}
+.proposalToast span{display:block;color:#ff9bad;font-size:.61rem;font-weight:750;letter-spacing:.1em}
+.proposalToast strong{display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.83rem}
+.pendingCopy{min-width:0}.pendingCopy strong{display:block;font-size:.86rem}.pendingCopy p{margin:4px 0 0;color:#ddd1dc;font-size:.76rem;overflow-wrap:anywhere;line-height:1.35}
+.pendingActions,.mediaButtons{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-end}.pendingActions .btn,.mediaButtons .btn{min-height:34px;padding:7px 10px;font-size:.77rem;white-space:nowrap}
+.linkPanel,.videoRemove{margin:.5rem 0;padding:.75rem .9rem;background:#1b1721;border:1px solid #3c303d;border-radius:12px}.linkPanel summary{cursor:pointer;display:flex;align-items:center;gap:8px;font-size:.9rem;font-weight:650}.linkPanel summary svg{width:16px;height:16px}.linkPanel form{display:grid;grid-template-columns:1fr;gap:6px;margin-top:12px}.linkPanel form label{font-size:.77rem;color:#e3d6e2}.linkPanel form input{width:100%;min-width:0}.linkPanel form p,.videoRemove p,.linkDisabled{font-size:.78rem;color:#cabdcb;line-height:1.4;margin:2px 0 6px}.linkPanel form .btn{justify-self:start}
+@media(max-width:520px){.mediaButtons{justify-content:flex-start}.mediameta{align-items:flex-start;flex-wrap:wrap}.pendingVideo{padding:8px 9px}.pendingActions .btn{min-height:30px;padding:4px 8px}}
+.pendingCopy progress{display:block;width:100%;height:.5rem;margin-top:8px;accent-color:var(--accent)}
+.pendingActions .btn svg,.mediaButtons .btn svg{width:15px;height:15px}

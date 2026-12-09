@@ -5,6 +5,8 @@ const codePattern=/^[A-Z2-7]{13}$/;
 const roomKey='afterglow-room', nameKey='afterglow-name', volumeKey='afterglow-volume';
 let session=null, snapshot=null, mediaVersion=null, offset=0, sampled=false, timer, epoch=0;
 let upload=null, flight=null, sending=false, scrub=false, blocked=false, playPending=false, controlBusy=false;
+let mediaActionBusy=false, removeVersion=null;
+let seenProposal=null, toastTimer=null, finishReport=null;
 const skipButtons=[$('skipBack'),$('skipForward')];
 let skipDeltas=[],skipping=false;
 let messageIDs='', memberIDs='', dragDepth=0, lastRevision=null;
@@ -44,7 +46,7 @@ function bytesTitle(bytes){
 }
 function paintFormats(){
   $('file').accept=config.extensions.map(ext=>'.'+ext).join(',');
-  $('formatPanel').hidden=!session?.host;
+  $('formatPanel').hidden=!canOfferVideo();
   $('optimizeWrap').hidden=!config.conversion;
   const types=config.extensions.map(ext=>ext.toUpperCase()).join(', ');
   $('formatHint').textContent='Supported files: '+types+(config.maxUploadBytes?' · up to '+bytesTitle(config.maxUploadBytes):'')+'.'+(config.conversion?' Other formats on this list are converted automatically.':'');
@@ -134,7 +136,7 @@ function applyMembership(joined){
   $('roomShare').hidden=joined.defaultRoom;
   $('actualRoomCode').textContent=joined.defaultRoom?'':joined.code;
   input.value='';emojiOpen(false);
-  $('optimize').checked=false;paintFormats();
+  $('optimize').checked=false;paintFormats();paintMediaTools(null);
   $('pickHero').hidden=!joined.host;$('pick').hidden=true;$('placeholder').hidden=false;$('controls').hidden=true;
   $('emptyTitle').textContent=joined.host?'Bring a film to the room':'Nothing on screen yet';
   $('emptyText').textContent=joined.host?'Drop a video here or choose a supported file.':'The host will add a video when they’re ready.';
@@ -144,7 +146,7 @@ function applyMembership(joined){
 }
 function depart(message=''){
   const previousUpload=upload;epoch++;clearTimeout(timer);flight?.abort();flight=null;session=null;snapshot=null;mediaVersion=null;blocked=false;playPending=false;controlBusy=false;sending=false;scrub=false;dragDepth=0;
-  previousUpload?.abort();upload=null;skipDeltas=[];skipping=false;skipButtons.forEach(b=>b.disabled=true);stage.classList.remove('drag');save(roomKey,null);
+  previousUpload?.abort();upload=null;mediaActionBusy=false;removeVersion=null;resetMediaTools();skipDeltas=[];skipping=false;skipButtons.forEach(b=>b.disabled=true);stage.classList.remove('drag');save(roomKey,null);
   video.pause();video.removeAttribute('src');video.load();
   $('autoplay').hidden=true;$('uploadBox').hidden=true;$('room').hidden=true;$('lobby').hidden=false;
   $('roomNotice').textContent='';$('lobbyNotice').textContent=message;
@@ -209,10 +211,132 @@ function applySnapshot(state){
     mediaVersion=null;skipDeltas=[];skipButtons.forEach(b=>b.disabled=true);video.pause();video.removeAttribute('src');video.load();
     $('controls').hidden=true;$('autoplay').hidden=true;$('placeholder').hidden=false;$('pick').hidden=true;
     $('mediaTitle').textContent='No film queued';
+    $('playStatus').textContent='Waiting for video';
+    $('sceneHint').textContent='Invite your friends while you get settled.';
   }
+  paintMediaTools(state);
   synchronize();
   renderMembers(state.members||[]);renderMessages(state.messages||[]);
 }
+function canOfferVideo(state=snapshot){return !!session&&(state?.mediaPermissions?.offer??session.host);}
+function setText(node,value){if(node.textContent!==value)node.textContent=value;}
+function closeRemoval(){removeVersion=null;$('removeConfirm').hidden=true;}
+function resetMediaTools(){
+  closeRemoval();$('linkPanel').open=false;$('linkForm').reset();
+  seenProposal=null;finishReport=null;hideProposalToast();
+  $('pendingNotice').hidden=true;setText($('pendingHeading'),'');setText($('pendingDetails'),'');
+}
+function paintMediaTools(state){
+  const media=state?.media, permissions=state?.mediaPermissions||{}, p=state?.mediaPending;
+  if(p&&p.id!==seenProposal){
+    seenProposal=p.id;
+    if(media&&document.fullscreenElement===stage&&!permissions.cancel)showProposalToast(p);
+  }
+  const offer=canOfferVideo(state), blocked=!!p||!!upload;
+  $('formatPanel').hidden=!offer;
+  $('pickHero').hidden=!offer||!!media;
+  $('pickHero').disabled=blocked;
+  $('pick').hidden=!offer||!media;$('pick').disabled=blocked;
+  setText($('pickLabel'),permissions.remove?'Change video':'Suggest a file');
+  $('pick').title=permissions.remove?'The current video plays until the new one is ready':'The current sharer must approve your suggestion';
+  $('linkPanel').hidden=!offer||!permissions.links;
+  $('linkDisabled').hidden=!offer||permissions.links||!state;
+  $('loadLink').disabled=blocked;
+  setText($('linkHint'),media&&(permissions.remove||offer)
+    ?(permissions.remove?'The current video stays until your new video is ready.':'The current video stays until the sharer approves your suggestion.')
+    :'Use a direct video file from a server-approved host, not a web page. The server prepares it once for all viewers.');
+  $('removeVideo').hidden=!permissions.remove;
+  if(!permissions.remove||media?.version!==removeVersion)closeRemoval();
+  $('confirmRemove').disabled=mediaActionBusy;
+  $('pendingNotice').hidden=!p;
+  if(!p){setText($('pendingHeading'),'');setText($('pendingDetails'),'');return;}
+  const queued=p.status==='queued', ready=p.status==='ready', waiting=!queued&&!ready;
+  const phase=p.phase==='fetching'?'Fetching video':p.phase==='uploading'?'Uploading video':p.phase==='converting'?'Converting video':'Preparing video';
+  const percent=Number.isInteger(p.progress)&&p.progress>=0&&p.progress<=100?p.progress:null;
+  setText($('pendingHeading'),queued?'Queued next':ready?'Video suggestion':phase+(percent===null?'…':' · '+percent+'%'));
+  const label=p.kind==='link'?'link':'file';
+  setText($('pendingDetails'),p.pushedBy+' shared '+p.title+' ('+label+').'+(media?(queued?' It loads paused when this film ends. You can load it sooner.':ready?' The current video stays until approved.':' The current video keeps playing.'):''));
+  const bar=$('roomVideoProgress');bar.hidden=!waiting;
+  if(percent===null)bar.removeAttribute('value');else bar.value=percent;
+  $('approveVideo').hidden=!permissions.decide||!media||waiting&&permissions.cancel;
+  $('approveVideo').disabled=waiting||mediaActionBusy;
+  setText($('approveVideoLabel'),queued?'Load queued video':'Replace and play');
+  $('queueVideo').hidden=!permissions.decide||!media||queued||waiting&&permissions.cancel;
+  $('queueVideo').disabled=!ready||mediaActionBusy;
+  $('rejectVideo').hidden=!permissions.decide||!media||permissions.cancel;
+  $('rejectVideo').disabled=mediaActionBusy;
+  $('cancelProposal').hidden=!permissions.cancel;
+  $('cancelProposal').disabled=mediaActionBusy;
+}
+async function mediaDecision(action,id){
+  if(!session||!Number.isSafeInteger(id)||mediaActionBusy)return;
+  const which=epoch;mediaActionBusy=true;paintMediaTools(snapshot);
+  try{
+    await request(path()+'/media-decision','POST',{action,id});
+    if(which!==epoch)return;
+    const finished={queue:'Video queued. It will load paused when this film ends.',approve:'Replacement ready for everyone.',reject:'Suggestion declined. The current video is unchanged.',cancel:'Video preparation canceled.',remove:'The room video was removed.'};
+    closeRemoval();notice(finished[action]);clearTimeout(timer);flight?.abort();poll(which);
+  }catch(e){if(which===epoch)notice(errorText(e));}
+  finally{if(which===epoch){mediaActionBusy=false;paintMediaTools(snapshot);}}
+}
+$('approveVideo').addEventListener('click',()=>mediaDecision('approve',snapshot?.mediaPending?.id));
+$('queueVideo').addEventListener('click',()=>mediaDecision('queue',snapshot?.mediaPending?.id));
+$('rejectVideo').addEventListener('click',()=>mediaDecision('reject',snapshot?.mediaPending?.id));
+$('cancelProposal').addEventListener('click',()=>mediaDecision('cancel',snapshot?.mediaPending?.id));
+$('removeVideo').addEventListener('click',()=>{
+  if(!snapshot?.mediaPermissions?.remove)return;
+  removeVersion=snapshot.media?.version;$('removeConfirm').hidden=false;$('confirmRemove').focus();
+});
+$('keepVideo').addEventListener('click',()=>{closeRemoval();$('removeVideo').focus();});
+$('confirmRemove').addEventListener('click',()=>mediaDecision('remove',removeVersion));
+function hideProposalToast(){
+  clearTimeout(toastTimer);toastTimer=null;$('proposalToast').hidden=true;setText($('proposalToastText'),'');
+}
+function showProposalToast(p){
+  hideProposalToast();setText($('proposalToastText'),p.pushedBy+' suggested '+p.title);
+  $('proposalToast').hidden=false;toastTimer=setTimeout(hideProposalToast,3200);
+}
+document.addEventListener('fullscreenchange',()=>{
+  const full=document.fullscreenElement===stage;
+  document.documentElement.toggleAttribute('data-afg-player-fullscreen',full);
+  if(!full)hideProposalToast();
+});
+function mayAutoLoad(state=snapshot){
+  return Boolean(session&&state?.media?.version===mediaVersion&&state.mediaPending?.status==='queued'&&
+    state.mediaPermissions?.decide&&state.mediaPermissions?.remove&&state.playback?.playing);
+}
+function reportEnded(event){
+  if(!event.isTrusted||!mayAutoLoad()||!video.ended||video.seeking||!Number.isFinite(video.duration)||
+     video.duration<=0||Math.abs(video.duration-video.currentTime)>.35)return;
+  const source=new URL(snapshot.media.url,location.origin).href;
+  if(video.currentSrc!==source)return;
+  const report={epoch,source,version:mediaVersion,revision:snapshot.playback.revision,id:snapshot.mediaPending.id,
+    position:video.currentTime,duration:video.duration};
+  if(finishReport?.epoch===report.epoch&&finishReport.version===report.version&&finishReport.revision===report.revision&&finishReport.id===report.id)return;
+  finishReport=report;sendEndReport(report,0);
+}
+function sameEndReport(report){
+  return finishReport===report&&epoch===report.epoch&&mayAutoLoad()&&
+    snapshot.playback.revision===report.revision&&mediaVersion===report.version&&
+    snapshot.mediaPending.id===report.id&&video.ended&&video.currentSrc===report.source;
+}
+async function sendEndReport(report,attempt){
+  if(!sameEndReport(report))return;
+  try{
+    await request(path()+'/media-decision','POST',{action:'finished',id:report.id,version:report.version,
+      revision:report.revision,position:report.position,duration:report.duration});
+    if(epoch===report.epoch){clearTimeout(timer);flight?.abort();poll(report.epoch);}
+  }catch(e){
+    // A lost response may have applied the command already. Refresh state
+    // and only retry the same ended event if its complete fence still holds.
+    if(!sameEndReport(report))return;
+    if(epoch===report.epoch){clearTimeout(timer);flight?.abort();await poll(report.epoch);}
+    if(attempt<2&&sameEndReport(report)&&(!e.status||e.status===409||e.status>=500)){
+      setTimeout(()=>sendEndReport(report,attempt+1),500*(attempt+1));
+    }
+  }
+}
+video.addEventListener('ended',reportEnded);
 function wantTime(){
   const p=snapshot?.playback;if(!p)return 0;
   const elapsed=p.playing?Math.max(0,(Date.now()+offset-p.updatedAt)/1000):0;
@@ -229,7 +353,12 @@ function tryPlay(){
 }
 function synchronize(){
   if(!snapshot?.media||!snapshot?.playback)return;
-  const p=snapshot.playback, wanted=wantTime(), ending=Number.isFinite(video.duration)&&wanted>=video.duration-.075;
+  const p=snapshot.playback, wanted=wantTime();
+  const near=Number.isFinite(video.duration)&&wanted>=video.duration-.50;
+  // Don't clamp/seek/pause past the end while an authorized client is
+  // waiting for its actual ended event. Other clients can still show Ended.
+  const natural=near&&mayAutoLoad()&&!video.ended;
+  const ending=near&&(video.ended||!natural&&wanted>=video.duration-.075);
   const on=p.playing&&!ending;
   $('playIcon').setAttribute('href',on?'#pause':'#play');
   $('toggle').setAttribute('aria-label',on?'Pause for everyone':'Play for everyone');
@@ -238,8 +367,8 @@ function synchronize(){
   if(video.readyState<1){if(on&&video.paused)tryPlay();return;}
   if(!video.seeking&&!scrub){
     const drift=wanted-video.currentTime, changed=lastRevision!==p.revision;
-    if(Math.abs(drift)>((changed||!on)?0.18:0.65))video.currentTime=wanted;
-    video.playbackRate=(!on||Math.abs(drift)<.09||Math.abs(drift)>.65)?1:drift>0?1.06:.94;
+    if(!natural&&Math.abs(drift)>((changed||!on)?0.18:0.65))video.currentTime=wanted;
+    video.playbackRate=(!on||natural||Math.abs(drift)<.09||Math.abs(drift)>.65)?1:drift>0?1.06:.94;
     lastRevision=p.revision;
   }
   if(on&&video.paused){if(blocked)$('autoplay').hidden=false;else tryPlay();}
@@ -432,20 +561,20 @@ stage.addEventListener('keydown',e=>{
 for(const event of ['timeupdate','durationchange'])video.addEventListener(event,updateTime);
 for(const event of ['loadedmetadata','canplay','waiting','ended'])video.addEventListener(event,synchronize);
 video.addEventListener('error',()=>{if(mediaVersion!==null)notice(config.conversion?'This device could not play the video. Ask the host to try again with Optimize enabled.':'This device could not play the video. Try H.264/AAC MP4 or VP8/VP9 WebM.');});
-$('pickHero').addEventListener('click',()=>session?.host&&$('file').click());
-$('pick').addEventListener('click',()=>session?.host&&$('file').click());
+$('pickHero').addEventListener('click',()=>canOfferVideo()&&$('file').click());
+$('pick').addEventListener('click',()=>canOfferVideo()&&$('file').click());
 $('file').addEventListener('change',e=>{const f=e.currentTarget.files[0];e.currentTarget.value='';if(f)sendFile(f);});
 function carriesFile(e){return Array.from(e.dataTransfer?.types||[]).includes('Files');}
 window.addEventListener('dragover',e=>{if(session&&carriesFile(e))e.preventDefault();});
 window.addEventListener('drop',e=>{if(session&&carriesFile(e))e.preventDefault();});
-stage.addEventListener('dragenter',e=>{if(session?.host&&carriesFile(e)){e.preventDefault();dragDepth++;stage.classList.add('drag');}});
+stage.addEventListener('dragenter',e=>{if(canOfferVideo()&&!snapshot?.mediaPending&&carriesFile(e)){e.preventDefault();dragDepth++;stage.classList.add('drag');}});
 stage.addEventListener('dragleave',()=>{if(--dragDepth<=0){dragDepth=0;stage.classList.remove('drag');}});
 stage.addEventListener('drop',e=>{
-  if(!session?.host||!carriesFile(e))return;e.preventDefault();dragDepth=0;stage.classList.remove('drag');
+  if(!canOfferVideo()||!carriesFile(e))return;e.preventDefault();dragDepth=0;stage.classList.remove('drag');
   const files=e.dataTransfer.files;if(files.length!==1){notice('Drop one video file at a time.');return;}sendFile(files[0]);
 });
 function sendFile(file){
-  if(!session?.host)return;if(upload){notice('A video is already uploading.');return;}
+  if(!canOfferVideo())return;if(upload||snapshot?.mediaPending){notice('A video is already being prepared or awaiting a decision.');return;}
   const ext=file.name.toLowerCase().split('.').pop();
   const type=ext==='mp4'?'video/mp4':ext==='webm'?'video/webm':'application/octet-stream';
   if(!file.size){notice('Choose a nonempty video file.');return;}
@@ -453,22 +582,43 @@ function sendFile(file){
   if(config.maxUploadBytes&&file.size>config.maxUploadBytes){notice('That video exceeds this server’s '+bytesTitle(config.maxUploadBytes)+' upload limit.');return;}
   const normalize=config.conversion&&directTypes.has(ext)&&($('optimize').checked||video.canPlayType(type)==='');
   const preparing=normalize||!directTypes.has(ext)?'Converting video on the server…':'Preparing the room video…';
+  sendVideo({method:'PUT',route:'/media',body:file,label:'Uploading '+file.name,preparing,headers:{
+    'Content-Type':type,'X-File-Name':encodeURIComponent(file.name),...(normalize?{'X-Normalize':'true'}:{})
+  }});
+}
+$('linkForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  if(!canOfferVideo()||!snapshot?.mediaPermissions?.links||upload||snapshot?.mediaPending)return;
+  const url=$('videoURL').value.trim(), title=$('videoLinkTitle').value.trim();
+  let parsed;try{parsed=new URL(url);}catch{notice('Enter a direct HTTPS video URL.');return;}
+  if(parsed.protocol!=='https:'||parsed.username||parsed.password||parsed.hash){notice('Use a direct HTTPS URL without credentials or a fragment.');return;}
+  sendVideo({method:'POST',route:'/source',body:JSON.stringify({url,title}),label:'Preparing the linked video…',preparing:'Preparing the linked video…',headers:{'Content-Type':'application/json'},isLink:true});
+});
+function sendVideo({method,route,body,label,preparing,headers,isLink=false}){
   notice('');const xhr=new XMLHttpRequest(), which=epoch;upload=xhr;
-  $('uploadBox').hidden=false;$('uploadLabel').textContent='Uploading '+file.name;$('uploadProgress').value=0;
-  xhr.open('PUT',path()+'/media');xhr.timeout=90*60*1000;xhr.setRequestHeader('Content-Type',type);xhr.setRequestHeader('X-File-Name',encodeURIComponent(file.name));
-  if(normalize)xhr.setRequestHeader('X-Normalize','true');
-  xhr.upload.addEventListener('progress',e=>{if(which===epoch&&e.lengthComputable)$('uploadProgress').value=100*e.loaded/e.total;});
+  $('uploadBox').hidden=false;$('uploadLabel').textContent=label;
+  if(isLink)$('uploadProgress').removeAttribute('value');else $('uploadProgress').value=0;
+  paintMediaTools(snapshot);
+  xhr.open(method,path()+route);xhr.timeout=90*60*1000;
+  Object.entries(headers).forEach(([name,value])=>xhr.setRequestHeader(name,value));
+  if(!isLink)xhr.upload.addEventListener('progress',e=>{if(which===epoch&&e.lengthComputable)$('uploadProgress').value=100*e.loaded/e.total;});
   xhr.upload.addEventListener('load',()=>{if(which===epoch){$('uploadProgress').removeAttribute('value');$('uploadLabel').textContent=preparing;}});
   xhr.addEventListener('load',()=>{
     if(which!==epoch)return;
     let payload={};try{payload=JSON.parse(xhr.responseText);}catch{}
-    notice(xhr.status>=200&&xhr.status<300?'Video ready for everyone.':payload.error||'Upload failed ('+xhr.status+').');
+    if(xhr.status===201||xhr.status===202){
+      if(isLink){$('linkForm').reset();$('linkPanel').open=false;}
+      notice(xhr.status===202?'Suggestion is ready. The current video sharer can approve it now or later.':'Video ready for everyone.');
+      clearTimeout(timer);flight?.abort();poll(which);
+    }else{
+      notice(payload.error||'Video preparation failed ('+xhr.status+').');
+    }
   });
-  xhr.addEventListener('error',()=>{if(which===epoch)notice('Upload interrupted. Check your connection and try again.');});
+  xhr.addEventListener('error',()=>{if(which===epoch)notice('Transfer interrupted. Check your connection and try again.');});
   xhr.addEventListener('timeout',()=>{if(which===epoch)notice('The server did not finish in time. Try a smaller video or a compatible MP4.');});
-  xhr.addEventListener('abort',()=>{if(which===epoch)notice('Upload canceled.');});
-  xhr.addEventListener('loadend',()=>{if(upload===xhr){upload=null;$('uploadBox').hidden=true;}});
-  xhr.send(file);
+  xhr.addEventListener('abort',()=>{if(which===epoch)notice('Video preparation canceled.');});
+  xhr.addEventListener('loadend',()=>{if(upload===xhr){upload=null;$('uploadBox').hidden=true;paintMediaTools(snapshot);}});
+  xhr.send(body);
 }
 $('cancelUpload').addEventListener('click',()=>upload?.abort());
 $('chatForm').addEventListener('submit',async e=>{

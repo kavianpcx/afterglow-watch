@@ -1,0 +1,75 @@
+.controlrow #captions {
+  flex: none;
+  width: 35px;
+  min-width: 29px;
+  color: #eee5eb;
+  font-size: .73rem;
+  font-weight: 850;
+  letter-spacing: .01em;
+}
+.controlrow #captions.captionsOn {
+  color: #fff;
+  border-color: #e85978;
+  background: #73253e;
+}
+.captionsPanel[hidden] { display: none; }
+.captionsPanel {
+  position: absolute;
+  z-index: 4;
+  right: clamp(8px, 2vw, 22px);
+  bottom: 65px;
+  display: grid;
+  gap: 7px;
+  width: min(250px, calc(100% - 16px));
+  max-height: min(240px, calc(100% - 73px));
+  overflow: auto;
+  border: 1px solid #63535d;
+  border-radius: 12px;
+  padding: 10px 12px;
+  background: #211b24f7;
+  color: #fff5fa;
+  box-shadow: 0 7px 22px #0008;
+}
+.captionsPanel label { font-size: .76rem; color: #f3d9e3; }
+.captionsPanel select {
+  max-width: 100%;
+  min-height: 32px;
+  border: 1px solid #7d6674;
+  border-radius: 6px;
+  padding: 3px 6px;
+  color: #fff5fa;
+  background: #302530;
+}
+.captionsPanel button { justify-self: start; padding: 5px 8px; min-height: 31px; font-size: .75rem; }
+.captionsPanel p { margin: 0; font-size: .72rem; color: #decfd7; }
+.captionsStatus:empty { display: none; }
+@media (max-width: 365px) {
+  .controlrow #captions { width: 29px; }
+  .captionsPanel { padding: 8px; }
+}
+.captionsSettings[hidden] { display: none; }
+.captionsSettings {
+  border-top: 1px solid #63535d;
+  padding-top: 6px;
+  min-width: 0;
+}
+.captionsSettings summary { cursor: pointer; font-size: .79rem; }
+.captionsSettings p { margin: 4px 0; }
+.captionSetting { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 6px 0; }
+.captionsSettings input {
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #7d6674;
+  border-radius: 6px;
+  padding: 3px 6px;
+  color: #fff5fa;
+  background: #302530;
+}
+.captionSetting input { width: 60px; }
+.captionsSettings #captionShareTitle, .captionsSettings #captionShareLanguage { margin: 3px 0 6px; }
+#video[data-caption-color="white"]::cue { color: #fff; }
+#video[data-caption-color="yellow"]::cue { color: #fff16c; }
+#video[data-caption-color="cyan"]::cue { color: #8df8ff; }
+#video[data-caption-size="small"]::cue { font-size: 85%; }
+#video[data-caption-size="normal"]::cue { font-size: 100%; }
+#video[data-caption-size="large"]::cue { font-size: 135%; }

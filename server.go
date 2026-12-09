@@ -43,7 +43,7 @@ const (
 	maxPosition   = 48 * 60 * 60
 )
 
-var version = "0.2.2"
+var version = "0.3.0"
 
 var roomEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
@@ -77,6 +77,8 @@ type movie struct {
 	added   time.Time
 	refs    int
 	retired bool
+	owner   string
+	tracks  []sharedSubtitle
 }
 type room struct {
 	code       string
@@ -87,27 +89,31 @@ type room struct {
 	guestSeq   uint64
 	view       playback
 	media      *movie
+	pending    *mediaProposal
 	serial     uint64
 	touched    time.Time
 	busy       bool
 	cancelWork context.CancelFunc
 }
 type watchServer struct {
-	mu          sync.Mutex
-	rooms       map[string]*room
-	defaultCode string
-	roomMode    roomMode
-	public      *url.URL
-	ffmpeg      string
-	conversions chan struct{}
-	tmp         string
-	limit       int64
-	secure      bool
-	now         func() time.Time
-	ui          http.Handler
-	uploads     chan struct{}
-	streams     chan struct{}
-	mediaSlots  int
+	captionWrites int
+	mu            sync.Mutex
+	rooms         map[string]*room
+	defaultCode   string
+	roomMode      roomMode
+	public        *url.URL
+	ffmpeg        string
+	conversions   chan struct{}
+	tmp           string
+	limit         int64
+	secure        bool
+	now           func() time.Time
+	ui            http.Handler
+	uploads       chan struct{}
+	streams       chan struct{}
+	mediaSlots    int
+	sourceHosts   map[string]bool
+	fetchSource   func(context.Context, *url.URL) (*http.Response, error)
 }
 type identity struct {
 	Code        string `json:"code"`
@@ -225,9 +231,7 @@ func (s *watchServer) retire(m *movie) {
 func (s *watchServer) expireLocked(t time.Time) {
 	for id, rm := range s.rooms {
 		if t.Sub(rm.touched) > roomIdle {
-			if rm.cancelWork != nil {
-				rm.cancelWork()
-			}
+			s.clearProposal(rm)
 			s.retire(rm.media)
 			delete(s.rooms, id)
 		}
@@ -319,6 +323,18 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		default:
 			method(w, http.MethodGet, http.MethodHead, http.MethodPut)
 		}
+	case "source", "media-decision":
+		if r.Method != http.MethodPost {
+			method(w, http.MethodPost)
+			return
+		}
+		if action == "source" {
+			s.importSource(w, r, code)
+		} else {
+			s.mediaAction(w, r, code)
+		}
+	case "subtitles":
+		s.subtitles(w, r, code)
 	case "control", "chat", "leave":
 		if r.Method != http.MethodPost {
 			method(w, http.MethodPost)
@@ -436,9 +452,7 @@ func (s *watchServer) enter(r *http.Request, code string) (*room, *member, int) 
 		return nil, nil, http.StatusNotFound
 	}
 	if t.Sub(rm.touched) > roomIdle {
-		if rm.cancelWork != nil {
-			rm.cancelWork()
-		}
+		s.clearProposal(rm)
 		s.retire(rm.media)
 		delete(s.rooms, code)
 		return nil, nil, http.StatusNotFound
@@ -459,7 +473,7 @@ func enterError(w http.ResponseWriter, n int) {
 }
 func (s *watchServer) state(w http.ResponseWriter, r *http.Request, code string) {
 	s.mu.Lock()
-	rm, _, n := s.enter(r, code)
+	rm, actor, n := s.enter(r, code)
 	if n != 0 {
 		s.mu.Unlock()
 		enterError(w, n)
@@ -475,14 +489,29 @@ func (s *watchServer) state(w http.ResponseWriter, r *http.Request, code string)
 		copyMedia := *rm.media
 		current = &copyMedia
 	}
+	var pending *mediaProposal
+	if rm.pending != nil {
+		value := *rm.pending
+		pending = &value
+	}
+	manage := mayReplace(rm, actor)
+	permissions := mediaPermissions{
+		Offer:  actor.Host || rm.media != nil,
+		Decide: manage && pending != nil,
+		Cancel: pending != nil && pending.owner == actor.ID,
+		Remove: manage && rm.media != nil,
+		Links:  len(s.sourceHosts) > 0,
+	}
 	out := struct {
-		Code       string       `json:"code"`
-		ServerTime int64        `json:"serverTime"`
-		Media      *movie       `json:"media"`
-		Playback   playback     `json:"playback"`
-		Members    []memberView `json:"members"`
-		Messages   []message    `json:"messages"`
-	}{code, s.now().UnixMilli(), current, rm.view, members, chats}
+		Code             string           `json:"code"`
+		ServerTime       int64            `json:"serverTime"`
+		Media            *movie           `json:"media"`
+		MediaPending     *mediaProposal   `json:"mediaPending"`
+		MediaPermissions mediaPermissions `json:"mediaPermissions"`
+		Playback         playback         `json:"playback"`
+		Members          []memberView     `json:"members"`
+		Messages         []message        `json:"messages"`
+	}{code, s.now().UnixMilli(), current, pending, permissions, rm.view, members, chats}
 	s.mu.Unlock()
 	apiJSON(w, http.StatusOK, out)
 }
@@ -550,8 +579,8 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 		}
 		rm.chats = append(rm.chats, message{rm.seq, m.Name, chat.Text, t.UnixMilli()})
 	case "leave":
-		if m.Host && rm.cancelWork != nil {
-			rm.cancelWork()
+		if rm.pending != nil && rm.pending.owner == m.ID && rm.pending.Status == "preparing" {
+			s.clearProposal(rm)
 		}
 		token := tokenFrom(r)
 		delete(rm.members, token)
@@ -562,6 +591,7 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 			}
 		}
 		if len(rm.order) == 0 {
+			s.clearProposal(rm)
 			s.retire(rm.media)
 			delete(s.rooms, code)
 		} else if m.Host {
@@ -578,170 +608,6 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 	apiJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
-func (s *watchServer) upload(w http.ResponseWriter, r *http.Request, code string) {
-	format, failure, description := s.formatFor(r)
-	if failure != 0 {
-		problem(w, failure, description)
-		return
-	}
-	if r.ContentLength > s.limit {
-		problem(w, http.StatusRequestEntityTooLarge, "Video exceeds this server’s upload limit.")
-		return
-	}
-	reserved := 1
-	if format.normalize {
-		reserved = 2
-	}
-	s.mu.Lock()
-	rm, m, n := s.enter(r, code)
-	if n != 0 {
-		s.mu.Unlock()
-		enterError(w, n)
-		return
-	}
-	if !m.Host {
-		s.mu.Unlock()
-		problem(w, http.StatusForbidden, "Only the host can share a video.")
-		return
-	}
-	if rm.busy {
-		s.mu.Unlock()
-		problem(w, http.StatusConflict, "An upload is already in progress.")
-		return
-	}
-	if s.mediaSlots+reserved > mediaLimit {
-		s.mu.Unlock()
-		problem(w, http.StatusServiceUnavailable, "Server media storage is busy. Try again.")
-		return
-	}
-	select {
-	case s.uploads <- struct{}{}:
-	default:
-		s.mu.Unlock()
-		problem(w, http.StatusServiceUnavailable, "Server upload capacity is busy. Try again.")
-		return
-	}
-	if format.normalize {
-		select {
-		case s.conversions <- struct{}{}:
-		default:
-			<-s.uploads
-			s.mu.Unlock()
-			problem(w, http.StatusServiceUnavailable, "The server is already preparing a video. Try again.")
-			return
-		}
-	}
-	workCtx, cancelWork := context.WithCancel(r.Context())
-	rm.cancelWork = cancelWork
-	rm.busy = true
-	s.mediaSlots += reserved
-	s.mu.Unlock()
-	staged := make([]string, 0, reserved)
-	kept := ""
-	defer func() {
-		cancelWork()
-		s.mu.Lock()
-		rm.busy = false
-		rm.cancelWork = nil
-		s.mediaSlots -= reserved - len(staged)
-		for _, file := range staged {
-			if file != kept {
-				s.discard(file)
-			}
-		}
-		s.mu.Unlock()
-		if format.normalize {
-			<-s.conversions
-		}
-		<-s.uploads
-	}()
-
-	// The server still enforces the normal 30-minute request-body deadline.
-	// An approved conversion can write its response after that initial window.
-	if format.normalize {
-		_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(90 * time.Minute))
-	}
-	f, err := os.CreateTemp(s.tmp, "movie-source-*")
-	if err != nil {
-		problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
-		return
-	}
-	staged = append(staged, f.Name())
-	defer f.Close()
-	body := http.MaxBytesReader(w, r.Body, s.limit)
-	size, err := io.Copy(f, body)
-	if err != nil {
-		var overflow *http.MaxBytesError
-		if errors.As(err, &overflow) {
-			problem(w, http.StatusRequestEntityTooLarge, "Video exceeds this server’s upload limit.")
-		} else {
-			problem(w, http.StatusBadRequest, "The video upload did not finish.")
-		}
-		return
-	}
-	if size < 12 || (!format.normalize && !supportedContainer(f, format.outMIME)) {
-		problem(w, http.StatusUnsupportedMediaType, "Video container was not recognized.")
-		return
-	}
-	if err := f.Close(); err != nil {
-		problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
-		return
-	}
-	finalPath := f.Name()
-	if format.normalize {
-		output, err := os.CreateTemp(s.tmp, "movie-encoded-*")
-		if err != nil {
-			problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
-			return
-		}
-		staged = append(staged, output.Name())
-		defer output.Close()
-		err = s.normalize(workCtx, format.demuxer, f.Name(), output)
-		if err != nil {
-			switch {
-			case errors.Is(err, errOutputSize):
-				problem(w, http.StatusRequestEntityTooLarge, "The prepared video exceeds this server’s size limit.")
-			case errors.Is(err, errOutputDuration):
-				problem(w, http.StatusUnprocessableEntity, "Only videos shorter than four hours can be prepared.")
-			case r.Context().Err() != nil:
-				return
-			case errors.Is(err, context.Canceled):
-				problem(w, http.StatusConflict, "The upload no longer belongs to the active room host.")
-			default:
-				problem(w, http.StatusUnprocessableEntity, "This video could not be prepared. Try a supported codec or a smaller MP4.")
-			}
-			return
-		}
-		if err = output.Close(); err != nil {
-			problem(w, http.StatusServiceUnavailable, "The server cannot store this video.")
-			return
-		}
-		finalPath = output.Name()
-	}
-	t := s.now()
-	s.mu.Lock()
-	current, actor, n := s.enter(r, code)
-	if n != 0 || current != rm || actor != m || !actor.Host || r.Context().Err() != nil {
-		s.mu.Unlock()
-		problem(w, http.StatusConflict, "The upload no longer belongs to the active room host.")
-		return
-	}
-	rm.serial++
-	rp := &movie{
-		Title: format.title, Version: rm.serial,
-		URL:  fmt.Sprintf("/api/rooms/%s/media?v=%d", code, rm.serial),
-		file: finalPath, mime: format.outMIME, added: t,
-	}
-	s.retire(rm.media)
-	rm.media = rp
-	rm.view = playback{Revision: rm.view.Revision + 1, UpdatedAt: t.UnixMilli()}
-	kept = finalPath
-	// Encode independent exported metadata, so concurrent readers or retirement
-	// need not wait for a slow response client while the room mutex is held.
-	meta := *rp
-	s.mu.Unlock()
-	apiJSON(w, http.StatusCreated, &meta)
-}
 func (s *watchServer) media(w http.ResponseWriter, r *http.Request, code string) {
 	s.mu.Lock()
 	rm, _, n := s.enter(r, code)
@@ -792,6 +658,7 @@ func main() {
 	mib := flag.Int64("max-upload-mib", 1024, "maximum video size per upload in MiB (1–4096)")
 	advertise := flag.String("public-url", "", "copyable HTTPS origin or private LAN HTTP origin for remote room access")
 	converter := flag.String("ffmpeg", "", "enable video normalization via this locally installed FFmpeg executable")
+	sourceHosts := flag.String("video-source-hosts", "", "comma-separated exact trusted HTTPS hostnames for direct video link import (disabled if empty)")
 	selectedMode := flag.String("room-mode", "direct", "direct: address-only single room; shared: create and join multiple coded rooms")
 	interactive := flag.Bool("interactive", false, "enable the local terminal more menu")
 	showVersion := flag.Bool("version", false, "print Afterglow version and exit")
@@ -806,6 +673,10 @@ func main() {
 	}
 	if *mib < 1 || *mib > 4096 {
 		log.Fatal("--max-upload-mib must be between 1 and 4096")
+	}
+	hosts, hostsErr := parseSourceHosts(*sourceHosts)
+	if hostsErr != nil {
+		log.Fatal(hostsErr)
 	}
 	var public *url.URL
 	if *advertise != "" {
@@ -840,6 +711,7 @@ func main() {
 	h.public = public
 	h.roomMode = mode
 	h.ffmpeg = ffmpeg
+	h.sourceHosts = hosts
 	srv := &http.Server{
 		Addr: *l, Handler: h, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 30 * time.Minute,
 		WriteTimeout: 30 * time.Minute, IdleTimeout: 75 * time.Second, MaxHeaderBytes: 16 << 10,

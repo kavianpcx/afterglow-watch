@@ -21,14 +21,14 @@ The client detects the mode from the server. **Shared** adds room codes; it does
 
 | What you need | Download |
 | --- | --- |
-| Linux x86-64 **server** | [Server archive v0.2.2](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2/afterglow-server-v0.2.2-linux-amd64.tar.gz) |
+| Linux x86-64 **server** | [Server archive v0.3.0](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.3.0/afterglow-server-v0.3.0-linux-amd64.tar.gz) |
 | Windows x64 **client** | [Setup EXE with Desktop shortcut](https://github.com/kavianpcx/afterglow-watch/releases/download/windows-setup-v0.2.1/Afterglow-Setup-v0.2.1-windows-amd64.exe) |
 | Linux x86-64 **client** | [Desktop client archive](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0/afterglow-client-v0.2.0-linux-amd64.tar.gz) |
 | Apple silicon Mac **client preview** | [Afterglow.app ZIP](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2/afterglow-client-v0.2.2-macos-arm64-preview.zip) |
 | Android **client preview** | [Preview APK](https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) |
 | Web **client** | Open your host's Afterglow URL in a supported browser |
 
-The Linux server and Mac ZIP have [v0.2.2 SHA-256 checksums](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2); Windows Setup and the [Linux/Android clients](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0) keep their original release checksums. Existing Windows, Linux and Android installations load the updated player when connecting to the new server.
+The Linux server has [v0.3.0 SHA-256 checksums](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.3.0). The [Mac ZIP](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2), Windows Setup and the [Linux/Android clients](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.0) keep their original release checksums. Existing Windows, Linux, macOS and Android installations load the updated player when connecting to the new server.
 
 ## Connect the client (step by step)
 
@@ -69,8 +69,8 @@ Only one Linux machine (your rented VPS) runs the server. Both clients use the s
      set -euo pipefail
      mkdir -p "$HOME/afterglow-server"
      cd "$HOME/afterglow-server"
-     base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2
-     archive=afterglow-server-v0.2.2-linux-amd64.tar.gz
+     base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.3.0
+     archive=afterglow-server-v0.3.0-linux-amd64.tar.gz
      curl --fail --location --retry 2 --output "$archive" "$base/$archive"
      curl --fail --location --retry 2 --output SHA256SUMS.txt "$base/SHA256SUMS.txt"
      awk -v file="$archive" '$2 == file { print }' SHA256SUMS.txt | sha256sum --strict --check -
@@ -115,12 +115,27 @@ Direct is the default. In the running terminal, type `more` and press Enter. Typ
 
 [More server details, trusted LAN mode, and troubleshooting](docs/linux-server.md).
 
+## Watch a video from a link
+
+1. Connect to the server and enter the room as usual. In the player, use **Choose video** or drag a file in as before. To use a link instead, open **Add video by link**, paste a direct HTTPS link to a video file and select **Load video link**.
+2. Wait for Afterglow to prepare the video. Everyone can see who added it and its progress. A percentage appears when the file size is known. The server receives the host's upload or fetches the linked file; viewers stream the prepared result without downloading a separate file. Once it's ready, anyone in the room can press Play to begin synced playback.
+3. If a video is already in the player, a file or link added by another viewer is a **proposal**. The current video keeps playing. Its uploader can choose **Queue next** to save one proposal without interrupting playback, choose **Replace and play** to start the new film immediately, or decline it. When the current film ends, an approved next video loads for the room and waits for someone to press Play. **Load queued video** switches early if you don't want to wait. Fullscreen shows a brief corner notification instead of the full proposal controls. The person who proposed the new film can cancel it. The current uploader can also remove the current video.
+4. If the link option is unavailable, the operator needs to [allow the source host on the server](docs/linux-server.md#allow-direct-video-links-optional). Use the file picker for videos that require a login, redirect through a download page, or are hosted on a domain the operator hasn't approved.
+
+Only share files that you have permission to share. A direct, supported file on an approved host is required; this isn't a browser for arbitrary sites or streaming services.
+
+### Subtitles are personal
+
+Select **CC** beside fullscreen to choose an available track, turn captions off, or open a local UTF-8 `.srt` or `.vtt` file. Size, color, timing offset and subtitle speed are saved on your device. Offset and speed affect local and room subtitle files, not the film or other viewers. A file stays on your device until you explicitly select **Share with room**.
+
+Any room member can share a subtitle file of up to 512 KB for the current film. Other viewers can choose the new **Room** track under **CC**, or leave it off. Shared tracks are temporary and belong to that film. Burned-in subtitles are part of the picture and can't be changed. Selectable embedded tracks only appear if the browser can read them; Afterglow doesn't extract every embedded format or find subtitles on websites.
+
 ## Video formats and testing
 
 A compatible H.264/AAC MP4 or VP8/VP9 WebM can stream as-is. On the server, install FFmpeg (`sudo apt install -y ffmpeg`) and add `--ffmpeg ffmpeg` to the launch command for common additional formats. Supported codecs depend on the FFmpeg install. DRM-protected media isn't supported. Only share videos you have the right to share.
 
 The server keeps rooms and chat in memory; a restart clears them. There may be brief playback differences while a guest buffers. See [SECURITY.md](SECURITY.md).
 
-Run `go test -race ./...` and `go vet ./...`. The [release verification workflow](.github/workflows/release-qa.yml) uses Linux API/HTTPS/video integration tests, the published Windows and Linux client packages, the published Android APK on an emulator, and the exact Apple silicon preview archive on a macOS runner. The HTTPS test uses distinct simulated routes, not separate real Internet providers.
+Run `go test -race ./...` and `go vet ./...`. The [verification workflow](.github/workflows/verify.yml) covers Linux, Windows and Android. The unchanged macOS preview was tested in the [v0.2.2 verification run](https://github.com/kavianpcx/afterglow-watch/actions/runs/48181663749). The HTTPS test uses distinct simulated routes, not separate real Internet providers. To test through an actual Caddy reverse proxy on your own machine, use `CHROMIUM=/path/to/chrome python3 scripts/caddy-e2e.py --server /path/to/afterglow --caddy /path/to/caddy` after `npm ci`. The test uses an isolated temporary certificate and never exposes a public port. For the media queue scenario, build the test fixture with `go test -c -o /tmp/afterglow-fixture .` and use `--fixture-server /tmp/afterglow-fixture --viewers 3` in place of `--server /path/to/afterglow`. The external source in that scenario is a synthetic fixture; the real link policy is also covered by server tests.
 
 MIT © 2026 Kavian PCX. Independent software, not affiliated with any streaming service.

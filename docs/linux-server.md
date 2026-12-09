@@ -6,15 +6,15 @@ You only set up the server on **one** computer. Friends install a client and pas
 
 ## 1. Download and unpack
 
-Download the Linux **server** archive from [v0.2.2 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.2.2). It is distinct from the Linux **client** archive.
+Download the Linux **server** archive from [v0.3.0 Releases](https://github.com/kavianpcx/afterglow-watch/releases/tag/v0.3.0). It is distinct from the Linux **client** archive.
 
 ```bash
 mkdir -p ~/afterglow-server && cd ~/afterglow-server
-base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.2.2
-curl -fLO "$base/afterglow-server-v0.2.2-linux-amd64.tar.gz"
+base=https://github.com/kavianpcx/afterglow-watch/releases/download/v0.3.0
+curl -fLO "$base/afterglow-server-v0.3.0-linux-amd64.tar.gz"
 curl -fLO "$base/SHA256SUMS.txt"
-grep -F '  afterglow-server-v0.2.2-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
-tar -xzf afterglow-server-v0.2.2-linux-amd64.tar.gz
+grep -F '  afterglow-server-v0.3.0-linux-amd64.tar.gz' SHA256SUMS.txt | sha256sum --strict -c -
+tar -xzf afterglow-server-v0.3.0-linux-amd64.tar.gz
 ./afterglow --version
 ```
 
@@ -103,6 +103,18 @@ In the native client, paste that URL and click **Connect**. On a shared server:
 4. Playback, video and chat stay in that room. **Copy server URL** only copies the address; it does not copy the room code.
 
 “Shared” is not a public-access setting. People still need network access to the server, and an HTTPS proxy or trusted VPN is recommended. The room code is a secret for that room, not a server account.
+
+## Allow direct video links (optional)
+
+Link import is off by default. An operator can add exact hosts that they trust to serve files. This is separate from Direct/Shared room mode and does **not** make a server public. Keep your existing launch flags and append, for example:
+
+```bash
+--video-source-hosts media.your-domain.tld,files.your-domain.tld
+```
+
+Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Afterglow to apply the setting. The link needs to return the video itself over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same size limit as uploads applies. The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Afterglow.
+
+Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#two-different-homes-both-clients-connect-to-the-same-vps), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](../README.md#watch-a-video-from-a-link).
 
 ## Formats and limits
 
