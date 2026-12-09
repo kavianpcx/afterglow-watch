@@ -57,6 +57,15 @@ func TestBrowserFixtureServer(t *testing.T) {
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		}
+		if u.Path == "/fixture.srt" || u.Path == "/fixture.vtt" {
+			typeName := "application/x-subrip"
+			content := "1\n00:00:00,000 --> 00:00:30,000\nزیرنویس از لینک\n"
+			if u.Path == "/fixture.vtt" {
+				typeName = "text/vtt"
+				content = "WEBVTT\n\n00:00.000 --> 00:30.000\nزیرنویس از لینک\n"
+			}
+			return &http.Response{StatusCode: 200, ContentLength: int64(len(content)), Header: http.Header{"Content-Type": {typeName}}, Body: io.NopCloser(strings.NewReader(content))}, nil
+		}
 		if u.Path != "/fixture.webm" {
 			return &http.Response{StatusCode: 404, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(""))}, nil
 		}

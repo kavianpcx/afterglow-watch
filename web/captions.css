@@ -73,3 +73,6 @@
 #video[data-caption-size="small"]::cue { font-size: 85%; }
 #video[data-caption-size="normal"]::cue { font-size: 100%; }
 #video[data-caption-size="large"]::cue { font-size: 135%; }
+#captionLinkForm { display: grid; gap: 5px; padding-top: 5px; }
+#captionLinkForm p { overflow-wrap: anywhere; }
+#captionLinkForm button:disabled { opacity: .7; cursor: wait; }

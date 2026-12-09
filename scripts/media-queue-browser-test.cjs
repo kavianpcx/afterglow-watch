@@ -21,6 +21,27 @@ const chooseLink=async (p,url=source)=>{
   await p.locator('#videoURL').fill(url);
   await p.locator('#loadLink').click();
 };
+async function importCaption(p, extension, title) {
+  const panel=p.locator('#captionsPanel');
+  if (!(await panel.isVisible())) await button(p,'Subtitles (CC)').click();
+  if (!(await p.locator('#captionLinkURL').isVisible())) await p.getByText('Add subtitle by link',{exact:true}).click();
+  await p.locator('#captionLinkURL').fill('https://media.example.test/fixture.'+extension+'?private=caption');
+  await p.locator('#captionLinkTitle').fill(title);
+  const post=p.waitForResponse(r=>r.url().endsWith('/subtitles') && r.request().method()==='POST');
+  await button(p,'Import for room').click();
+  const reply=await post;
+  assert.equal(reply.status(),201,await reply.text());
+  const info=await reply.json();
+  assert.equal(info.type,extension);
+  assert.equal(JSON.stringify(info).includes('private=caption'),false);
+  return 'room-'+info.id;
+}
+async function captionAt(p, option, title, words) {
+  if (!(await p.locator('#captionsPanel').isVisible())) await button(p,'Subtitles (CC)').click();
+  await expect(p.locator('#captionTrack option[value="'+option+'"]')).toContainText(title);
+  await p.locator('#captionTrack').selectOption(option);
+  await expect.poll(()=>p.locator('#video').evaluate((v,text)=>Array.from(v.textTracks).some(t=>t.mode==='showing' && Array.from(t.cues||[]).some(c=>c.text===text)),words)).toBe(true);
+}
 async function playFrom(p,pages) {
   await button(p,'Play for everyone').click();
   for(const q of pages) {
@@ -96,6 +117,8 @@ async function playFrom(p,pages) {
     await expect(third.locator('#captionTrack')).toHaveValue('off');
     await third.locator('#captionTrack').selectOption('room-1');
     await expect.poll(()=>third.locator('#video').evaluate(v=>Array.from(v.textTracks).some(t=>t.mode==='showing' && Array.from(t.cues||[]).some(c=>c.text==='زیرنویس آزمایشی')))).toBe(true);
+    const localFilmSubLink=await importCaption(guest,'srt','SRT from a link');
+    await captionAt(third,localFilmSubLink,'SRT from a link','زیرنویس از لینک');
     await button(third,'Subtitles (CC)').click();
     await cc.click();
     await playFrom(third,pages);
@@ -136,7 +159,30 @@ async function playFrom(p,pages) {
     assert.equal(await guest.locator('#video').evaluate(v=>Array.from(v.textTracks).some(t=>t.mode==='showing')),false);
 
     assert.equal(new URL(approved).origin,new URL(origin).origin);
+    await button(host,'Subtitles (CC)').click();
+    await host.locator('#captionFile').setInputFiles({
+      name:'linked-video-local.srt',mimeType:'text/plain',
+      buffer:Buffer.from('1\n00:00:00,000 --> 00:00:30,000\nفایل زیرنویس برای ویدئوی لینک‌شده\n'),
+    });
+    await expect(host.locator('#captionTrack')).toHaveValue('local');
+    await host.getByText('Share this subtitle file…',{exact:true}).click();
+    const localPost=host.waitForResponse(r=>r.url().endsWith('/subtitles') && r.request().method()==='POST');
+    await button(host,'Share with room').click();
+    assert.equal((await localPost).status(),201);
+    await captionAt(third,'room-1','linked-video-local','فایل زیرنویس برای ویدئوی لینک‌شده');
+    const linkedFilmSubLink=await importCaption(host,'vtt','VTT from a link');
+    await captionAt(third,linkedFilmSubLink,'VTT from a link','زیرنویس از لینک');
+    await button(host,'Subtitles (CC)').click();
+    await button(third,'Subtitles (CC)').click();
     await playFrom(host,pages);
+    await expect.poll(()=>third.locator('#video').evaluate(v=>Array.from(v.textTracks).some(t=>t.mode==='showing' && Array.from(t.activeCues||[]).some(c=>c.text==='زیرنویس از لینک')))).toBe(true);
+    let largestDrift=0;
+    for(let i=0;i<4;i++){
+      const times=(await Promise.all(pages.map(getVideo))).map(v=>v.time);
+      largestDrift=Math.max(largestDrift,Math.max(...times)-Math.min(...times));
+      await new Promise(resolve=>setTimeout(resolve,200));
+    }
+    assert.ok(largestDrift<0.9,'Playback drift: '+largestDrift);
     await button(third,'Pause for everyone').click();
     await expect.poll(async()=> (await Promise.all(pages.map(getVideo))).every(v=>v.paused)).toBe(true);
     await guest.locator('#removeVideo').click();
@@ -157,6 +203,6 @@ async function playFrom(p,pages) {
     assert.deepEqual(external,[]);
     assert.deepEqual(downloads,[]);
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({mode,count:total,secureOriginal:true,fileUpload:true,linkedMediaFetchedByServer:true,declineKeepsCurrent:true,queuedWithoutInterruption:true,automaticallyLoadedAtEnd:mode==='shared',approvalRequired:true,sharedPlayAndPause:true,removeForAll:true,independentSubtitles:true,roomSubtitleSharedExplicitly:true,firstVideoMayComeFromLink:true,unlistedHostRejected:true,downloads:downloads.length}));
+    console.log(JSON.stringify({mode,count:total,secureOriginal:true,fileUpload:true,linkedMediaFetchedByServer:true,declineKeepsCurrent:true,queuedWithoutInterruption:true,automaticallyLoadedAtEnd:mode==='shared',approvalRequired:true,sharedPlayAndPause:true,removeForAll:true,independentSubtitles:true,roomSubtitleSharedExplicitly:true,allFourFileAndLinkCombinations:true,firstVideoMayComeFromLink:true,unlistedHostRejected:true,sampledMaxDriftSeconds:Number(largestDrift.toFixed(3)),downloads:downloads.length}));
   } finally {await Promise.allSettled(browsers.map(b=>b.close()));}
 })().catch(err=>{console.error(err);process.exitCode=1;});

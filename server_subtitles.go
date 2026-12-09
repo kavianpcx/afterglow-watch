@@ -1,14 +1,18 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"mime"
 	"net/http"
+	"net/url"
+	"path"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
 )
 
@@ -127,6 +131,7 @@ func (s *watchServer) addSubtitle(w http.ResponseWriter, r *http.Request, code s
 		Language string `json:"language"`
 		Type     string `json:"type"`
 		Text     string `json:"text"`
+		URL      string `json:"url"`
 	}
 	// The body also contains JSON escaping and short metadata.
 	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4*maxCaptionBytes+4096))
@@ -150,9 +155,38 @@ func (s *watchServer) addSubtitle(w http.ResponseWriter, r *http.Request, code s
 		problem(w, http.StatusConflict, "The room video changed. Choose a subtitle again.")
 		return
 	}
+	format := strings.ToLower(strings.TrimSpace(input.Type))
+	if input.URL != "" {
+		if input.Text != "" {
+			problem(w, http.StatusBadRequest, "Choose either a subtitle file or a link.")
+			return
+		}
+		if len(s.sourceHosts) == 0 {
+			problem(w, http.StatusForbidden, "Link import is disabled on this server.")
+			return
+		}
+		u, valid := s.sourceURL(input.URL)
+		if !valid {
+			problem(w, http.StatusBadRequest, "Use a direct HTTPS subtitle link from a server-approved host.")
+			return
+		}
+		if format != "" && format != "srt" && format != "vtt" {
+			problem(w, http.StatusBadRequest, "Use a direct SRT or WebVTT subtitle link.")
+			return
+		}
+		if strings.TrimSpace(input.Title) == "" {
+			input.Title = "Linked subtitles"
+		}
+		var status int
+		var detail string
+		input.Text, format, status, detail = s.fetchSubtitle(r.Context(), u, format)
+		if status != 0 {
+			problem(w, status, detail)
+			return
+		}
+	}
 	title, ok := clean(input.Title, 96)
 	lang := strings.TrimSpace(input.Language)
-	format := strings.ToLower(input.Type)
 	text := strings.TrimSpace(strings.TrimPrefix(input.Text, "\ufeff"))
 	text = strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(text)
 	if !ok || (lang != "" && !captionLanguage.MatchString(lang)) ||
@@ -178,4 +212,51 @@ func (s *watchServer) addSubtitle(w http.ResponseWriter, r *http.Request, code s
 	current.tracks = append(current.tracks, sharedSubtitle{subtitleInfo: info, Text: text})
 	s.mu.Unlock()
 	apiJSON(w, http.StatusCreated, info)
+}
+
+func (s *watchServer) fetchSubtitle(parent context.Context, u *url.URL, format string) (string, string, int, string) {
+	ctx, cancel := context.WithTimeout(parent, 25*time.Second)
+	defer cancel()
+	var upstream *http.Response
+	var err error
+	if s.fetchSource != nil {
+		upstream, err = s.fetchSource(ctx, u)
+	} else {
+		upstream, err = fetchTrustedSource(ctx, u, "text/vtt, application/x-subrip, text/plain, application/octet-stream")
+	}
+	if err != nil {
+		return "", "", http.StatusBadGateway, "Could not fetch the subtitle link."
+	}
+	defer upstream.Body.Close()
+	encoding := upstream.Header.Get("Content-Encoding")
+	if upstream.StatusCode != http.StatusOK || (encoding != "" && encoding != "identity") {
+		return "", "", http.StatusBadGateway, "The subtitle link must return a file without a redirect or login."
+	}
+	if upstream.ContentLength > maxCaptionBytes {
+		return "", "", http.StatusRequestEntityTooLarge, "Room subtitle files must be 512 KB or smaller."
+	}
+	content := upstream.Header.Get("Content-Type")
+	mediaType, _, err := mime.ParseMediaType(content)
+	if (content != "" && err != nil) || (mediaType != "" && mediaType != "text/vtt" &&
+		mediaType != "application/x-subrip" && mediaType != "application/srt" &&
+		mediaType != "text/srt" && mediaType != "text/plain" && mediaType != "application/octet-stream") {
+		return "", "", http.StatusUnsupportedMediaType, "The link must return an SRT or WebVTT subtitle file, not a web page."
+	}
+	data, err := io.ReadAll(io.LimitReader(upstream.Body, maxCaptionBytes+1))
+	if len(data) > maxCaptionBytes {
+		return "", "", http.StatusRequestEntityTooLarge, "Room subtitle files must be 512 KB or smaller."
+	}
+	if err != nil || !utf8.Valid(data) {
+		return "", "", http.StatusUnprocessableEntity, "The linked subtitle could not be read as UTF-8."
+	}
+	text := string(data)
+	if format == "" {
+		switch {
+		case mediaType == "text/vtt", strings.EqualFold(path.Ext(u.Path), ".vtt"), strings.HasPrefix(strings.TrimPrefix(text, "\ufeff"), "WEBVTT"):
+			format = "vtt"
+		default:
+			format = "srt"
+		}
+	}
+	return text, format, 0, ""
 }

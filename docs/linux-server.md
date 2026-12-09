@@ -106,13 +106,13 @@ In the native client, paste that URL and click **Connect**. On a shared server:
 
 ## Allow direct video links (optional)
 
-Link import is off by default. An operator can add exact hosts that they trust to serve files. This is separate from Direct/Shared room mode and does **not** make a server public. Keep your existing launch flags and append, for example:
+Video and subtitle link import are off by default. An operator can add exact hosts that they trust to serve files. This is separate from Direct/Shared room mode and does **not** make a server public. Keep your existing launch flags and append, for example:
 
 ```bash
 --video-source-hosts media.your-domain.tld,files.your-domain.tld
 ```
 
-Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Afterglow to apply the setting. The link needs to return the video itself over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same size limit as uploads applies. The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Afterglow.
+Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Afterglow to apply the setting. The link needs to return the video itself or a UTF-8 SRT/WebVTT file over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same respective size limits as uploads apply (512 KB for a shared subtitle). The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Afterglow.
 
 Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#two-different-homes-both-clients-connect-to-the-same-vps), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](../README.md#watch-a-video-from-a-link).
 

@@ -43,8 +43,25 @@
     make('p',{},'This sends the selected subtitle file to this room. It will be optional for each viewer.'),
     make('label',{for:'captionShareTitle'},'Title for the room'),shareTitle,
     make('label',{for:'captionShareLanguage'},'Language code (optional)'),shareLanguage,shareButton);
+  const link = make('details',{class:'captionsSettings',hidden:''});
+  const linkForm = make('form',{id:'captionLinkForm','aria-describedby':'captionLinkHint'});
+  const linkURL = make('input',{id:'captionLinkURL',type:'url',inputmode:'url',maxlength:'4096',
+    required:'',autocomplete:'off',spellcheck:'false',placeholder:'https://media.example.com/subtitles.vtt'});
+  const linkTitle = make('input',{id:'captionLinkTitle',maxlength:'96',autocomplete:'off',placeholder:'Subtitle name'});
+  const linkLanguage = make('input',{id:'captionLinkLanguage',maxlength:'24',autocomplete:'off',placeholder:'e.g. fa or en'});
+  const linkType = make('select',{id:'captionLinkType'});
+  for(const [value,title] of [['','Auto-detect'],['srt','SRT'],['vtt','WebVTT']]) linkType.append(make('option',{value},title));
+  const linkButton = make('button',{class:'btn neutral',type:'submit'},'Import for room');
+  const linkStatus = make('p',{class:'captionsStatus',role:'status'});
+  linkForm.append(
+    make('p',{id:'captionLinkHint'},'Use a direct HTTPS SRT or WebVTT file from a server-approved host. The server imports it for this room; the link stays private from other viewers.'),
+    make('label',{for:'captionLinkURL'},'Subtitle file URL'),linkURL,
+    make('label',{for:'captionLinkTitle'},'Title (optional)'),linkTitle,
+    make('label',{for:'captionLinkLanguage'},'Language code (optional)'),linkLanguage,
+    make('label',{for:'captionLinkType'},'File format'),linkType,linkButton);
+  link.append(make('summary',{},'Add subtitle by link'),linkForm,linkStatus);
   panel.append(make('strong', {id: 'captionsTitle'}, 'Subtitles'), make('label', {for: 'captionTrack'}, 'Subtitle track'),
-    select, pick, picker, help, settings, share, status);
+    select, pick, picker, link, help, settings, share, status);
   fullscreen.closest('.stage').append(panel);
 
   const getSetting=(key,fallback)=>{try{return localStorage.getItem('afterglow-caption-'+key) ?? fallback;}catch{return fallback;}};
@@ -65,7 +82,7 @@
   let local = null, room = null;
   let localName = '', localText = '', localType = 'vtt', localCues = [], roomCues = [];
   let roomList = [], roomID = null, listTimer = 0, selectionEpoch = 0;
-  let requestingList = false;
+  let requestingList = false, importRequest = null;
   let source = video.getAttribute('src') || '';
   let chosen = null;
   let generation = 0;
@@ -89,6 +106,9 @@
     clearTrack(room);
     localName=''; localText=''; localCues=[]; roomList=[]; roomCues=[]; roomID=null;
     share.hidden=true; share.open=false;
+    if(importRequest) { importRequest.abort(); importRequest=null; }
+    link.open=false; linkForm.reset(); linkStatus.textContent='';
+    linkForm.removeAttribute('aria-busy'); linkButton.disabled=false;
     if (!panel.hidden) queueRefresh(0);
     status.textContent = '';
     return true;
@@ -96,6 +116,7 @@
 
   function syncTracks() {
     updateSource();
+    link.hidden=!subtitleEndpoint();
     const available = nativeTracks();
     if (chosen && chosen !== local && chosen !== room && !available.includes(chosen)) chosen = null;
     if (!selectedForThisSource) {
@@ -271,6 +292,50 @@
     } catch(error) {
       if(current===generation) status.textContent=error.message || 'The room subtitle could not be shared.';
     } finally { shareButton.disabled=false; }
+  });
+  linkForm.addEventListener('submit',async event=>{
+    event.preventDefault();
+    updateSource();
+    const endpoint=subtitleEndpoint(), current=generation;
+    if(!endpoint||importRequest) return;
+    const url=linkURL.value.trim();
+    let parsed;
+    try { parsed=new URL(url); } catch {}
+    if(!parsed || parsed.protocol!=='https:' || parsed.username || parsed.password || parsed.hash) {
+      linkStatus.textContent='Enter a direct HTTPS subtitle file URL without credentials or a fragment.';
+      linkURL.focus();
+      return;
+    }
+
+    const controller=new AbortController();
+    importRequest=controller;
+    const timeout=setTimeout(()=>controller.abort(),30000);
+    linkButton.disabled=true;
+    linkForm.setAttribute('aria-busy','true');
+    linkStatus.textContent='Importing subtitles for this room…';
+    try {
+      const response=await fetch(endpoint.path,{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({version:endpoint.version,url,title:linkTitle.value.trim(),
+          language:linkLanguage.value.trim(),type:linkType.value}),signal:controller.signal});
+      const result=await response.json();
+      updateSource();
+      if(current!==generation) return;
+      if(!response.ok) throw Error(result.error||'The subtitle link could not be imported.');
+      linkForm.reset();
+      linkStatus.textContent='Imported for this room. Each viewer can choose to turn it on.';
+      queueRefresh(0);
+    } catch (error) {
+      if(current===generation) linkStatus.textContent=error.name==='AbortError'
+        ? 'The import took too long. Check the room list before trying again.'
+        : error.message||'The subtitle link could not be imported.';
+    } finally {
+      clearTimeout(timeout);
+      if(importRequest===controller) {
+        importRequest=null;
+        linkForm.removeAttribute('aria-busy');
+        linkButton.disabled=false;
+      }
+    }
   });
   pick.addEventListener('click', () => picker.click());
   picker.addEventListener('change', async () => {

@@ -128,7 +128,7 @@ Only share files that you have permission to share. A direct, supported file on 
 
 Select **CC** beside fullscreen to choose an available track, turn captions off, or open a local UTF-8 `.srt` or `.vtt` file. Size, color, timing offset and subtitle speed are saved on your device. Offset and speed affect local and room subtitle files, not the film or other viewers. A file stays on your device until you explicitly select **Share with room**.
 
-Any room member can share a subtitle file of up to 512 KB for the current film. Other viewers can choose the new **Room** track under **CC**, or leave it off. Shared tracks are temporary and belong to that film. Burned-in subtitles are part of the picture and can't be changed. Selectable embedded tracks only appear if the browser can read them; Afterglow doesn't extract every embedded format or find subtitles on websites.
+Any room member can share a subtitle file of up to 512 KB for the current film. Under **CC**, either open the local file and choose **Share with room**, or open **Add subtitle by link**, paste a direct HTTPS SRT/WebVTT link from a server-approved host, and choose **Import for room**. You can mix a video upload or video link with either subtitle option. Other viewers choose the new **Room** track under **CC**, or leave it off. The server fetches linked subtitles; it never sends the original link to other viewers. Shared tracks are temporary and belong to that film. Burned-in subtitles are part of the picture and can't be changed. Selectable embedded tracks only appear if the browser can read them; Afterglow doesn't extract every embedded format or find subtitles on websites.
 
 ## Video formats and testing
 

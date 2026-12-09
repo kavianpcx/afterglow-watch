@@ -102,6 +102,10 @@ func safeSourceIP(ip netip.Addr) bool {
 }
 
 func fetchVideoSource(ctx context.Context, u *url.URL) (*http.Response, error) {
+	return fetchTrustedSource(ctx, u, "video/*, application/octet-stream, application/ogg, application/x-matroska")
+}
+
+func fetchTrustedSource(ctx context.Context, u *url.URL, accept string) (*http.Response, error) {
 	host := u.Hostname()
 	resolver := net.Resolver{PreferGo: true}
 	dnsContext, cancel := context.WithTimeout(ctx, 5*time.Second)
@@ -138,7 +142,7 @@ func fetchVideoSource(ctx context.Context, u *url.URL) (*http.Response, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Accept", "video/*, application/octet-stream, application/ogg, application/x-matroska")
+	req.Header.Set("Accept", accept)
 	req.Header.Set("User-Agent", "Afterglow-Watch")
 	return c.Do(req)
 }
