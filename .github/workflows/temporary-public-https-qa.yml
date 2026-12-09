@@ -17,16 +17,18 @@ jobs:
       - run: |
           set -euo pipefail
           export CHROMIUM="$(command -v google-chrome)"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg
           npm ci
-          CGO_ENABLED=0 go build -trimpath -o afterglow .
+          CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o afterglow .
+          ./afterglow --version
           curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64 -o cloudflared
           echo "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  cloudflared" | sha256sum --strict -c -
           chmod +x cloudflared
           ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=s=160x90:r=15:d=43 -c:v libvpx-vp9 -deadline realtime -cpu-used 6 -an /tmp/ag-synthetic.webm
           export AG_HOST_HOME="$(mktemp -d)" AG_GUEST_HOME="$(mktemp -d)"
           export AG_REMOTE_FIXTURE=/tmp/ag-synthetic.webm AG_REMOTE_MODE=shared
-          sed -i "s|    proxy: { server: process.env\[`AG_\${side}_PROXY`\] },||; /assert.match(origin, /d" scripts/remote-browser-test.cjs
-          sed -i "/const r = await nativeRange;/i\    // Public proxy must return native HTTP Range responses." scripts/remote-browser-test.cjs
+          sed -i '/proxy: { server: process.env/d; /assert.match(origin, /d' scripts/remote-browser-test.cjs
           timeout 200 ./cloudflared tunnel --protocol http2 --url http://127.0.0.1:38080 --no-autoupdate > /tmp/ag-tunnel.log 2>&1 &
           tunnel=$!
           trap 'kill "$tunnel" "${app:-}" 2>/dev/null || true' EXIT
@@ -36,10 +38,11 @@ jobs:
             [ -z "$url" ] || break
             sleep 1
           done
-          test -n "$url"
+          if [ -z "$url" ]; then echo "Quick Tunnel did not allocate an HTTPS URL"; exit 1; fi
           echo "::add-mask::$url"
           export AG_REMOTE_ORIGIN="$url/"
           ./afterglow --listen 127.0.0.1:38080 --public-url "$url" --secure-cookies --room-mode shared > /tmp/ag-server.log 2>&1 &
           app=$!
           curl -fsS --retry 10 --retry-all-errors --retry-delay 2 --max-time 5 "$url/api/config" >/dev/null
+          grep -E 'CONNECT URL:|Room mode:|Server is' /tmp/ag-server.log || true
           node scripts/remote-browser-test.cjs
