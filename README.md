@@ -42,17 +42,24 @@ You need **one Ubuntu/Debian x86-64 VPS**, a public IP, and a domain you control
 
 ### Quick VPS setup
 
-Connect to your VPS as a normal user (`ssh YOUR_USER@YOUR_VPS_IP`). Install [Caddy](https://caddyserver.com/docs/install) if you don't already have an HTTPS proxy, then paste:
+**Before you paste:** Point your hostname at the VPS and install [Caddy](https://caddyserver.com/docs/install) if the VPS doesn't already have an HTTPS proxy. If LANORA already runs on this VPS, its Docker Caddy owns ports 80 and 443. Do not start a second Caddy on those ports. Use a single proxy and distinct hostnames; that shared setup is not covered by this quickstart.
+
+If your provider only gave you a **root** login on a fresh Ubuntu/Debian VPS, run this once to install the tools and switch to a non-root app user:
 
 ```bash
-sudo apt update
-sudo apt install -y git curl ca-certificates
-git clone --depth=1 https://github.com/kavianpcx/lanowatch.git
-cd lanowatch
-bash scripts/setup-server.sh
+apt update && apt install -y git curl ca-certificates
+adduser --disabled-password --gecos "" lanowatch && su - lanowatch
 ```
 
-Enter your real hostname. The helper verifies the official server download and gives you the exact HTTPS proxy snippet to paste. It **doesn't edit Caddy, DNS or the firewall**. Make the proxy change in a second SSH session, then return to the helper and answer `y`. Leave the first terminal open and **copy the address after `CONNECT URL:`** into **Server address** on both clients. Test the HTTPS address in a browser from outside the VPS before sharing.
+As a normal, non-root SSH user with Git and curl installed, paste this to download and start setup:
+
+```bash
+git clone --depth=1 https://github.com/kavianpcx/lanowatch.git && cd lanowatch && bash scripts/setup-server.sh
+```
+
+1. **Enter your real hostname** without `https://`. The helper checks the server download and prints the exact Caddy block. It doesn't edit Caddy, DNS or the firewall.
+2. **Configure HTTPS.** Use a second admin SSH session to apply the printed Caddy block, then return to the helper and answer `y`. If you only have one terminal, answer `n`, configure Caddy, then paste the exact start command the helper printed. Keep Lanowatch running while you try it.
+3. **Copy only the address after `CONNECT URL:`** into **Server address** on both clients. First check that it opens in a browser from outside the VPS. Direct mode doesn't need a room code; Shared mode does.
 
 <details>
 <summary>Prefer to set up the server yourself? Full manual steps</summary>
