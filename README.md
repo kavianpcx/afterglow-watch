@@ -36,30 +36,45 @@ Lanowatch was previously named Afterglow Watch. Existing clients can keep the sa
 
 ## Host on Linux
 
-### Two different homes: both clients connect to the same VPS
+### Quick test on a VPS with just an IP
 
-You need **one Ubuntu/Debian x86-64 VPS**, a public IP, and a domain you control. In your DNS panel, point an **A record** such as `watch` to the VPS IPv4 address. Open **TCP 80 and 443** in the provider and VPS firewalls. Keep 8080 private. If setting an AAAA record, make sure IPv6 routes to the VPS too.
-
-### Quick VPS setup
-
-**Before you paste:** Point your hostname at the VPS and install [Caddy](https://caddyserver.com/docs/install) if the VPS doesn't already have an HTTPS proxy. If LANORA already runs on this VPS, its Docker Caddy owns ports 80 and 443. Do not start a second Caddy on those ports. Use a single proxy and distinct hostnames; that shared setup is not covered by this quickstart.
-
-If your provider only gave you a **root** login on a fresh Ubuntu/Debian VPS, run this once to install the tools and switch to a non-root app user:
+This starts the released server on a Linux x86-64 VPS without DNS, Caddy, or a new open port. The client reaches it through your existing SSH connection. Use a normal SSH user with Git and curl installed. If you only have a `root` login on a **fresh Ubuntu/Debian VPS**, paste this first:
 
 ```bash
-apt update && apt install -y git curl ca-certificates
-adduser --disabled-password --gecos "" lanowatch && su - lanowatch
+apt update && apt install -y git curl ca-certificates && adduser --disabled-password --gecos "" lanowatch && su - lanowatch
 ```
 
-As a normal, non-root SSH user with Git and curl installed, paste this to download and start setup:
+**On the VPS**, paste this as the non-root user and leave the terminal open:
+
+```bash
+git clone --depth=1 https://github.com/kavianpcx/lanowatch.git && cd lanowatch && bash scripts/setup-server.sh --ssh-test
+```
+
+If you already cloned it, run `cd ~/lanowatch && git pull --ff-only && bash scripts/setup-server.sh --ssh-test` instead.
+
+**On your own computer**, open a second terminal and run this with the username you normally SSH with and your VPS IP:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:18080 SSH_USER@VPS_IP
+```
+
+Keep that terminal open, then paste **`http://127.0.0.1:18080`** into **Server address** in Lanowatch. The address uses your private SSH tunnel; other viewers can't use that address without their own tunnel. Don't share your VPS login or expose port 18080.
+
+### Two different homes: both clients connect to the same VPS
+
+For a link friends can open directly, use a publicly reachable **HTTPS** address. A domain is the simplest option. Point an **A record** such as `watch` to the VPS's public IPv4 address. Use AAAA only if IPv6 reaches your VPS. Allow inbound **TCP 80 and 443**, and keep the app's internal port **8080** private.
+
+**Use a domain:** [Install Caddy](https://caddyserver.com/docs/install) if the VPS doesn't already have an HTTPS proxy. As a normal user on the VPS, paste:
 
 ```bash
 git clone --depth=1 https://github.com/kavianpcx/lanowatch.git && cd lanowatch && bash scripts/setup-server.sh
 ```
 
-1. **Enter your real hostname** without `https://`. The helper checks the server download and prints the exact Caddy block. It doesn't edit Caddy, DNS or the firewall.
-2. **Configure HTTPS.** Use a second admin SSH session to apply the printed Caddy block, then return to the helper and answer `y`. If you only have one terminal, answer `n`, configure Caddy, then paste the exact start command the helper printed. Keep Lanowatch running while you try it.
-3. **Copy only the address after `CONNECT URL:`** into **Server address** on both clients. First check that it opens in a browser from outside the VPS. Direct mode doesn't need a room code; Shared mode does.
+**Use a public IPv4 address instead:** With [Caddy 2.11 or newer](https://caddyserver.com/docs/install) and TCP 80/443 reachable, run `bash scripts/setup-server.sh --public-ip` from the checkout. Enter the bare IPv4 address. The helper prints a Caddy block requesting a [short-lived, publicly trusted IP certificate](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability). The URL you share is `https://YOUR_VPS_IP`, not `http://YOUR_VPS_IP:8080`. Verify it without bypassing certificate warnings.
+
+In either public mode, apply the printed proxy block and answer `y` in the helper. With just one SSH terminal, answer `n`, configure Caddy, then paste the exact start command it prints. The helper doesn't edit proxy, DNS, or firewall settings. Copy only the address after **`CONNECT URL:`** into **Server address** on both clients. Open the HTTPS address in a browser from outside the VPS before sharing.
+
+> HTTPS encrypts the connection; it doesn't restrict who can reach the server. Direct mode has no room code. For a test with friends only, restrict access to the intended viewers at your gateway or use a trusted VPN. If LANORA's Docker Caddy already serves this VPS, don't start a second Caddy on 80/443.
 
 <details>
 <summary>Prefer to set up the server yourself? Full manual steps</summary>
