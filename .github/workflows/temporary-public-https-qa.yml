@@ -1,4 +1,4 @@
-name: Afterglow temporary public HTTPS QA
+name: Afterglow public HTTPS QA via SSH
 on:
   push:
     branches: [qa/afterglow-public-https-v030]
@@ -22,29 +22,28 @@ jobs:
           npm ci
           CGO_ENABLED=0 go build -trimpath -ldflags='-s -w' -o afterglow .
           ./afterglow --version
-          curl -fsSL https://github.com/cloudflare/cloudflared/releases/download/2026.12.0/cloudflared-linux-amd64 -o cloudflared
-          echo "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef  cloudflared" | sha256sum --strict -c -
-          chmod +x cloudflared
           ffmpeg -nostdin -loglevel error -f lavfi -i testsrc2=s=160x90:r=15:d=43 -c:v libvpx-vp9 -deadline realtime -cpu-used 6 -an /tmp/ag-synthetic.webm
           export AG_HOST_HOME="$(mktemp -d)" AG_GUEST_HOME="$(mktemp -d)"
           export AG_REMOTE_FIXTURE=/tmp/ag-synthetic.webm AG_REMOTE_MODE=shared
           sed -i '/proxy: { server: process.env/d; /assert.match(origin, /d' scripts/remote-browser-test.cjs
-          timeout 260 ./cloudflared tunnel --protocol http2 --url http://127.0.0.1:38080 --no-autoupdate > /tmp/ag-tunnel.log 2>&1 &
+          ssh-keyscan -T 8 -t ed25519 localhost.run > /tmp/ag-known-host 2>/dev/null
+          ssh-keygen -lf /tmp/ag-known-host -E sha256 | grep -F 'SHA256:pG6qrBxubYfWa1Zadu/V0NUgjEDiBds/7e2xzte/QNM' >/dev/null
+          timeout 180 ssh -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/tmp/ag-known-host -o HostKeyAlgorithms=ssh-ed25519 -o BatchMode=yes -o IdentityAgent=none -o ForwardAgent=no -o ConnectTimeout=10 -R 80:127.0.0.1:38080 nokey@localhost.run > /tmp/ag-tunnel.log 2>&1 &
           tunnel=$!
           trap 'kill "$tunnel" "${app:-}" 2>/dev/null || true' EXIT
           url=""
           for i in {1..30}; do
-            url="$(grep -oE 'https://[a-z0-9-]+[.]trycloudflare[.]com' /tmp/ag-tunnel.log |head -1 || true)"
+            url="$(grep -oE 'https://[a-z0-9-]+[.](lhr[.]life|localhost[.]run)' /tmp/ag-tunnel.log |head -1 || true)"
             [ -z "$url" ] || break
             sleep 1
           done
-          if [ -z "$url" ]; then echo "Quick Tunnel did not allocate an HTTPS URL"; exit 1; fi
+          if [ -z "$url" ]; then echo "Temporary service did not allocate an HTTPS URL"; tail -10 /tmp/ag-tunnel.log; exit 1; fi
           echo "::add-mask::${url#https://}"
           echo "::add-mask::$url"
           export AG_REMOTE_ORIGIN="$url/"
           ./afterglow --listen 127.0.0.1:38080 --public-url "$url" --secure-cookies --room-mode shared > /tmp/ag-server.log 2>&1 &
           app=$!
-          sed -E 's#https://[a-z0-9-]+[.]trycloudflare[.]com#https://[redacted].trycloudflare.com#g' /tmp/ag-server.log
+          sed -E 's#https://[a-z0-9-]+[.](lhr[.]life|localhost[.]run)#https://[redacted].lhr.life#g' /tmp/ag-server.log
           status=""
           for i in {1..30}; do
             status="$(curl -sS -o /tmp/ag-resp.json -w '%{http_code}' --max-time 4 "$url/api/config" 2>/tmp/ag-curl.log || true)"
