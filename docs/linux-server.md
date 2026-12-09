@@ -8,14 +8,10 @@ You only set up the server on **one** computer. Friends install a client and pas
 
 Download the Linux **server** archive from [v0.3.0 Releases](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.0). It is distinct from the Linux **client** archive. If an existing systemd service points to the old `afterglow` filename, update its `ExecStart` to the new `lanowatch` binary before restarting. Existing clients can keep the same server URL.
 
+Run the [download and checksum commands in the README](../README.md#two-different-homes-both-clients-connect-to-the-same-vps) first. The remaining examples assume you have already extracted the server and run:
+
 ```bash
-mkdir -p ~/lanowatch-server && cd ~/lanowatch-server
-base=https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0
-curl -fLO "$base/lanowatch-server-v0.3.0-linux-amd64.tar.gz"
-curl -fLO "$base/LANOWATCH-SHA256SUMS.txt"
-grep -F '  lanowatch-server-v0.3.0-linux-amd64.tar.gz' LANOWATCH-SHA256SUMS.txt | sha256sum --strict -c -
-tar -xzf lanowatch-server-v0.3.0-linux-amd64.tar.gz
-./lanowatch --version
+cd "$HOME/lanowatch-server"
 ```
 
 ## 2. Optional: try it on the server computer only
@@ -114,10 +110,49 @@ Video and subtitle link import are off by default. An operator can add exact hos
 
 Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Lanowatch to apply the setting. The link needs to return the video itself or a UTF-8 SRT/WebVTT file over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same respective size limits as uploads apply (512 KB for a shared subtitle). The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Lanowatch.
 
-Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#two-different-homes-both-clients-connect-to-the-same-vps), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](../README.md#watch-a-video-from-a-link).
+Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#two-different-homes-both-clients-connect-to-the-same-vps), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](playback.md#watch-a-video-from-a-link).
 
 ## Formats and limits
 
 Browser-compatible MP4/WebM can pass through without conversion. With [FFmpeg](https://ffmpeg.org/ffmpeg-formats.html) enabled, the server can convert selected additional video containers, subject to the installed decoders and input limits. It uses H.264/AAC MP4 for playback, not live conversion while the upload is still in progress. Corrupt files, encrypted or DRM-protected media, missing decoders and arbitrary file types are not supported. Conversion can take a while and consume server CPU and temporary disk.
 
 This is single-server, in-memory room state. Stop the foreground server with Ctrl+C. Restarting it clears active rooms and chat. Check available disk space and test with a short file before a movie night.
+
+## Troubleshoot a connection from another home
+
+Open your own HTTPS hostname in a browser on the device that can't connect. You can also run this from outside the VPS, replacing the example host:
+
+```bash
+curl -fsS https://watch.example.com/api/config
+```
+
+- **DNS or certificate error:** Check the A/AAAA records and all inbound TCP 80/443 rules. On the VPS, run `sudo journalctl -u caddy -n 40 --no-pager` for certificate, proxy, and reachability errors.
+- **HTTPS 502:** Check that Lanowatch is still running and listening on the same address Caddy proxies, normally `127.0.0.1:8080`.
+- **Room code rejected:** Connect both clients to the exact same server URL; ask the host to copy the code from the active room. In Direct mode there is no code.
+- **Video plays on one device only:** Try a short browser-compatible MP4/WebM and check the other player's autoplay prompt. Confirm playback from both devices before adding a full-length film.
+
+## Keep the server running after SSH disconnects
+
+Once the foreground test works, stop it with Ctrl+C. On Ubuntu/Debian with systemd, install a per-user service to run it without an open terminal. Run as the same non-root Linux user who unpacked the server. Replace `watch.example.com` with the hostname that already passed the HTTPS test.
+
+```bash
+mkdir -p "$HOME/.config/systemd/user"
+cat > "$HOME/.config/systemd/user/lanowatch.service" <<'UNIT'
+[Unit]
+Description=Lanowatch watch-party server
+
+[Service]
+WorkingDirectory=%h/lanowatch-server
+ExecStart=%h/lanowatch-server/lanowatch --listen 127.0.0.1:8080 --public-url https://watch.example.com --secure-cookies --room-mode direct
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+UNIT
+sudo loginctl enable-linger "$USER"
+systemctl --user daemon-reload
+systemctl --user enable --now lanowatch
+journalctl --user -u lanowatch -n 30 --no-pager
+```
+
+Copy the address after `CONNECT URL:` from that log. The service has no terminal for the `more` menu. To switch permanently, edit the unit to use `--room-mode shared`, then run `systemctl --user daemon-reload` and `systemctl --user restart lanowatch`. Restarting clears rooms and chat. If you use FFmpeg or approved link hosts, add the same tested flags to `ExecStart`. Use `systemctl --user disable --now lanowatch` to stop and disable this service.
