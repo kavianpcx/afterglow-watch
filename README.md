@@ -2,8 +2,18 @@
 
 Watch the same film from different homes. One person uploads the film to an Afterglow server; both people stream from that server and share Play, Pause, and seeking.
 
-**Already have an address from your host?** [Open the client](#connect-the-client-step-by-step). You do not need to install or set up a server.
-**You're hosting on a rented Linux machine?** [Set up the server](#linux-server-setup-step-by-step).
+## Start here: who does what?
+
+- **If you're joining:** [install or open a client](#install). Ask your host for the server URL. You never need to set up a server.
+- **If you're hosting on the same Wi-Fi:** [try it on your private network first](docs/linux-server.md#on-a-trusted-wi-fi-network-without-a-domain). Run the server on one Linux machine and open it from a second device. No public deployment is needed.
+- **If you're hosting from separate homes:** [set up one Linux VPS with HTTPS](#two-different-homes-both-clients-connect-to-the-same-vps). Send everyone the HTTPS address printed after `CONNECT URL:`.
+
+| What you see after **Connect** | What to do |
+| --- | --- |
+| The screening room opens immediately | **Direct** (default). You're in. Your friend pastes the same URL and connects. No room buttons or code. |
+| **Create room** and **Join room** appear | **Shared**. The first viewer creates the room and shares the code separately. The second viewer connects to the same URL, enters that code, then selects **Join room**. |
+
+The client detects the mode from the server. **Shared** adds room codes; it does not put the server on the Internet.
 
 ![Afterglow’s screening room, with the original synthetic demo film and a live guest chat](docs/watch-room.webp)
 
@@ -27,7 +37,8 @@ The Linux server and Mac ZIP have [v0.2.2 SHA-256 checksums](https://github.com/
 3. **Follow what the server offers:**
    - **Direct** (default): the native app enters the screening room automatically. The browser has a **Join watch party** action. There is no **Create room**, **Join room**, or code field.
    - **Shared:** the app offers **Create room** or **Join room**. The host chooses **Create room** and sends the guest two separate things: the **server URL** and the **room code**. The guest connects to the same URL, pastes the code in **Room code**, then chooses **Join room**.
-4. **Only the host needs the film.** In the room, the host chooses **Choose video** or drops a video on the player. Wait for the upload and any conversion; then press Play. Guests stream the film inside Afterglow without saving a separate copy. Play, Pause, scrubbing, and ±10-second jumps move everyone; volume stays local. On devices that block autoplay, tap **Click to watch** once.
+4. **Confirm you're together.** Send a short chat message from one device and check that it appears on the other. If **Connect** fails, first open the same URL in a browser on the device that can't connect. If Shared mode opens but the code fails, confirm that both devices used the same server URL and ask the host to copy the code from the active room again.
+5. **Only the host needs the film.** In the room, the host chooses **Choose video** or drops a video on the player. Wait for the upload and any conversion; then press Play. Guests stream the film inside Afterglow without saving a separate copy. Play, Pause, scrubbing, and ±10-second jumps move everyone; volume stays local. On devices that block autoplay, tap **Click to watch** once.
 
 ![Native desktop client with custom window controls and Server URL entry](docs/desktop-connect.webp)
 
