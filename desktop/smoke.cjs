@@ -79,7 +79,14 @@ const assert = require('node:assert/strict');
       await expect(invitation.getByRole('button',{name:'Copy server URL'})).toBeVisible();
       await changeServer(shared);
     }
-    await chrome.getByRole('button',{name:'Close',exact:true}).click();
+    const closeButton=chrome.getByRole('button',{name:'Close',exact:true});
+    await expect(closeButton).toBeVisible();
+    try {
+      await closeButton.click();
+    } catch (error) {
+      // The window can close before Playwright acknowledges the click.
+      if (!chrome.isClosed() || !String(error).includes('Target page, context or browser has been closed')) throw error;
+    }
     await expect.poll(()=>chrome.isClosed()).toBe(true);
     if(process.platform==='darwin') {
       // A Mac app remains in the Dock after Close. Activating it must reopen a real window.
