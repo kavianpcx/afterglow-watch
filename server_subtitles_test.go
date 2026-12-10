@@ -21,7 +21,8 @@ func TestSharedSubtitleRoomAndVersionIsolation(t *testing.T) {
 	defer ts.Close()
 	host, friend, other := client(t), client(t), client(t)
 	c := admit(t, host, ts.URL, "", "Host")
-	admit(t, friend, ts.URL, c.Code, "Friend")
+	viewer := admit(t, friend, ts.URL, c.Code, "Friend")
+	changeMember(t, host, ts.URL, c.Code, viewer.ID, "grant", 200)
 	second := admit(t, other, ts.URL, "", "Other room")
 	room, otherRoom := "/api/rooms/"+c.Code, "/api/rooms/"+second.Code
 	headers := jsonHeaders(ts.URL)

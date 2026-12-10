@@ -6,10 +6,11 @@ const mode=process.env.AG_REMOTE_MODE;
 const source='https://media.example.test/fixture.webm?private=example';
 const browserSide = async side => {
   const HOME=process.env[`AG_${side}_HOME`];
+  const proxy=process.env[`AG_${side}_PROXY`];
   return chromium.launch({
     executablePath:process.env.CHROMIUM,
     env:{...process.env,HOME,XDG_CONFIG_HOME:HOME+'/.config'},
-    proxy:{server:process.env[`AG_${side}_PROXY`]},
+    ...(proxy?{proxy:{server:proxy}}:{}),
     args:['--disable-dev-shm-usage','--disable-quic'],
   });
 };
@@ -84,6 +85,12 @@ async function playFrom(p,pages) {
       }
     }
     await expect(roomCount(host)).toHaveText(String(total));
+    if(mode==='shared'){
+      await host.getByText("Who's here?",{exact:true}).click();
+      await host.getByLabel('Manage Robin',{exact:true}).click();
+      await button(host,'Allow video and subtitles').click();
+      await expect(guest.locator('#pickHero')).toBeVisible();
+    }
     await host.locator('#file').setInputFiles(fixture);
     await expect.poll(async()=> (await Promise.all(pages.map(getVideo))).every(v=>v.ready>=2),{timeout:12000}).toBe(true);
     const prev=(await getVideo(host)).url;

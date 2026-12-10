@@ -66,12 +66,12 @@ async function position(host, guest, target) {
       await guest.getByRole('button', { name: 'Join room', exact: true }).click();
     } else {
       await host.getByRole('button', { name: 'Join watch party' }).click();
-      await expect(host.locator('#userLabel')).toHaveText('House A · Host');
+      await expect(host.locator('#userLabel')).toHaveText(mode === 'shared' ? 'House A · Host' : 'House A · Room access');
       await expect(guest.getByRole('textbox', { name: 'Room code' })).toBeHidden();
       await guest.getByRole('button', { name: 'Join watch party' }).click();
     }
-    await expect(host.locator('#userLabel')).toHaveText('House A · Host');
-    await expect(guest.locator('#userLabel')).toHaveText('House B');
+    await expect(host.locator('#userLabel')).toHaveText(mode === 'shared' ? 'House A · Host' : 'House A · Room access');
+    await expect(guest.locator('#userLabel')).toHaveText(mode === 'shared' ? 'House B' : 'House B · Room access');
     await expect(host.locator('#memberCount')).toHaveText('2');
     await host.getByRole('button', { name: 'Copy server URL' }).click();
     assert.equal(await host.evaluate(() => navigator.clipboard.readText()), origin);

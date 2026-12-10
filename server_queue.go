@@ -37,19 +37,17 @@ type mediaPermissions struct {
 	Links  bool `json:"links"`
 }
 
-// A joined viewer may start a Direct room. In Shared rooms the host
-// supplies the first film; later suggestions still require approval.
-func (s *watchServer) mayOffer(code string, rm *room, m *member) bool {
-	return code == s.defaultCode || m.Host || rm.media != nil
-}
-
-// If the original sharer left, the current host can manage the active video.
-func mayReplace(rm *room, m *member) bool {
+// The current sharer approves replacements. A Shared host can also manage
+// the room's video, even if a contributor is no longer present or permitted.
+func (s *watchServer) mayReplace(rm *room, m *member) bool {
+	if !m.CanAddMedia {
+		return false
+	}
 	if rm.media == nil {
-		return m.Host
+		return true
 	}
 	for _, existing := range rm.members {
-		if existing.ID == rm.media.owner {
+		if existing.ID == rm.media.owner && existing.CanAddMedia {
 			return m == existing
 		}
 	}
@@ -91,7 +89,7 @@ func (s *watchServer) mediaAction(w http.ResponseWriter, r *http.Request, code s
 		enterError(w, n)
 		return
 	}
-	manage := mayReplace(rm, m)
+	manage := s.mayReplace(rm, m)
 	if request.Action == "remove" {
 		if !manage {
 			problem(w, http.StatusForbidden, "Only the current video sharer can remove it.")
@@ -229,10 +227,15 @@ func (s *watchServer) importSource(w http.ResponseWriter, r *http.Request, code 
 	// Membership precedes the allowlist check so unauthenticated callers
 	// cannot discover which hosts the operator lets the room fetch.
 	s.mu.Lock()
-	_, _, memberStatus := s.enter(r, code)
+	_, actor, memberStatus := s.enter(r, code)
+	canAdd := memberStatus == 0 && actor.CanAddMedia
 	s.mu.Unlock()
 	if memberStatus != 0 {
 		enterError(w, memberStatus)
+		return
+	}
+	if !canAdd {
+		problem(w, http.StatusForbidden, "Ask the host for permission to add a video.")
 		return
 	}
 	if len(s.sourceHosts) == 0 {
@@ -268,9 +271,9 @@ func (s *watchServer) ingest(w http.ResponseWriter, r *http.Request, code string
 		enterError(w, n)
 		return
 	}
-	if !s.mayOffer(code, rm, m) {
+	if !m.CanAddMedia {
 		s.mu.Unlock()
-		problem(w, http.StatusForbidden, "Only the host can add the first video.")
+		problem(w, http.StatusForbidden, "Ask the host for permission to add a video.")
 		return
 	}
 	if rm.busy || rm.pending != nil {
@@ -313,7 +316,7 @@ func (s *watchServer) ingest(w http.ResponseWriter, r *http.Request, code string
 		zero := 0
 		p.Progress = &zero
 	}
-	replacementNeedsApproval := !mayReplace(rm, m)
+	replacementNeedsApproval := !s.mayReplace(rm, m)
 	rm.pending = p
 	rm.cancelWork = cancel
 	rm.busy = true
@@ -480,7 +483,7 @@ func (s *watchServer) ingest(w http.ResponseWriter, r *http.Request, code string
 	}
 	s.mu.Lock()
 	current, actor, n := s.enter(r, code)
-	if n != 0 || current != rm || actor != m || rm.pending != p || ctx.Err() != nil {
+	if n != 0 || current != rm || actor != m || !actor.CanAddMedia || rm.pending != p || ctx.Err() != nil {
 		s.mu.Unlock()
 		problem(w, http.StatusConflict, "Video preparation was canceled.")
 		return

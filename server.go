@@ -43,14 +43,15 @@ const (
 	maxPosition   = 48 * 60 * 60
 )
 
-var version = "0.3.1"
+var version = "0.3.2"
 
 var roomEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
 type memberView struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Host bool   `json:"host"`
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Host        bool   `json:"host"`
+	CanAddMedia bool   `json:"canAddMedia"`
 }
 type member struct {
 	memberView
@@ -345,6 +346,12 @@ func (s *watchServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 	case "subtitles":
 		s.subtitles(w, r, code)
+	case "member":
+		if r.Method != http.MethodPost {
+			method(w, http.MethodPost)
+			return
+		}
+		s.memberAction(w, r, code)
 	case "control", "chat", "leave":
 		if r.Method != http.MethodPost {
 			method(w, http.MethodPost)
@@ -439,7 +446,7 @@ func (s *watchServer) admit(w http.ResponseWriter, r *http.Request, code string,
 			rm.guestSeq++
 			name = fmt.Sprintf("Viewer %d", rm.guestSeq)
 		}
-		m = &member{memberView: memberView{ID: base64.RawURLEncoding.EncodeToString(secret(9)), Name: name, Host: len(rm.order) == 0}}
+		m = &member{memberView: memberView{ID: base64.RawURLEncoding.EncodeToString(secret(9)), Name: name, Host: len(rm.order) == 0, CanAddMedia: direct || len(rm.order) == 0}}
 		rm.members[token] = m
 		rm.order = append(rm.order, token)
 	}
@@ -502,9 +509,9 @@ func (s *watchServer) state(w http.ResponseWriter, r *http.Request, code string)
 		value := *rm.pending
 		pending = &value
 	}
-	manage := mayReplace(rm, actor)
+	manage := s.mayReplace(rm, actor)
 	permissions := mediaPermissions{
-		Offer:  s.mayOffer(code, rm, actor),
+		Offer:  actor.CanAddMedia,
 		Decide: manage && pending != nil,
 		Cancel: pending != nil && pending.owner == actor.ID,
 		Remove: manage && rm.media != nil,
@@ -587,17 +594,7 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 		}
 		rm.chats = append(rm.chats, message{rm.seq, m.Name, chat.Text, t.UnixMilli()})
 	case "leave":
-		if rm.pending != nil && rm.pending.owner == m.ID && rm.pending.Status == "preparing" {
-			s.clearProposal(rm)
-		}
-		token := tokenFrom(r)
-		delete(rm.members, token)
-		for i, v := range rm.order {
-			if v == token {
-				rm.order = append(rm.order[:i], rm.order[i+1:]...)
-				break
-			}
-		}
+		s.removeMemberLocked(rm, tokenFrom(r), false)
 		if len(rm.order) == 0 {
 			s.closeRoomLocked(code, rm)
 		} else if isDirect && m.Host {

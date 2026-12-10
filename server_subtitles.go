@@ -106,6 +106,11 @@ func (s *watchServer) addSubtitle(w http.ResponseWriter, r *http.Request, code s
 		enterError(w, n)
 		return
 	}
+	if !m.CanAddMedia {
+		s.mu.Unlock()
+		problem(w, http.StatusForbidden, "Ask the host for permission to share subtitles.")
+		return
+	}
 	if rm.media == nil {
 		s.mu.Unlock()
 		problem(w, http.StatusConflict, "Add a video before sharing subtitles.")
@@ -198,7 +203,7 @@ func (s *watchServer) addSubtitle(w http.ResponseWriter, r *http.Request, code s
 	}
 	s.mu.Lock()
 	live, actor, n := s.enter(r, code)
-	if n != 0 || live != rm || actor != m || rm.media != current {
+	if n != 0 || live != rm || actor != m || !actor.CanAddMedia || rm.media != current {
 		s.mu.Unlock()
 		problem(w, http.StatusConflict, "The room video changed. Choose a subtitle again.")
 		return

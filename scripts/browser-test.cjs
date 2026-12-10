@@ -25,7 +25,7 @@ async function postChat(page, text){
     if (dir) {await fs.mkdir(dir,{recursive:true}); await host.screenshot({path:dir+'/lobby.png',animations:'disabled'});}
     await host.getByLabel('Your display name').fill('Nora');
     await host.getByRole('button',{name:'Join watch party'}).click();
-    await expect(host.locator('#userLabel')).toHaveText('Nora · Host');
+    await expect(host.locator('#userLabel')).toHaveText('Nora · Room access');
     await host.getByRole('button',{name:'Copy server URL'}).click();
     const invite=await host.evaluate(()=>navigator.clipboard.readText());
     assert.equal(invite,new URL('/',base).href);
@@ -33,7 +33,7 @@ async function postChat(page, text){
     await guest.getByLabel('Your display name').fill('Jamie');
     await expect(guest.getByLabel('Room code',{exact:true})).toBeHidden();
     await guest.getByRole('button',{name:'Join watch party'}).click();
-    await expect(guest.locator('#userLabel')).toHaveText('Jamie');
+    await expect(guest.locator('#userLabel')).toHaveText('Jamie · Room access');
     await expect(host.locator('#memberCount')).toHaveText('2');
     await expect(guest.getByRole('button',{name:'Choose video'})).toBeVisible();
     await host.locator('#file').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('bad')});
@@ -98,7 +98,7 @@ async function postChat(page, text){
     await guestContext.setOffline(false);
     await expect(guest.locator('#connection')).toHaveText('Connected',{timeout:10000});
     await guest.reload();
-    await expect(guest.locator('#userLabel')).toHaveText('Jamie');
+    await expect(guest.locator('#userLabel')).toHaveText('Jamie · Room access');
     await wait(async()=>Math.abs((await metadata(guest)).at-6)).toBeLessThan(.3);
     assert.ok(await guest.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'mobile layout has horizontal overflow');
     if(dir){
@@ -120,10 +120,10 @@ async function postChat(page, text){
     }
     await host.getByRole('button',{name:'Leave room'}).click();
     await expect(host.getByRole('button',{name:'Join watch party'})).toBeVisible();
-    await expect(guest.locator('#userLabel')).toHaveText('Jamie · Host');
+    await expect(guest.locator('#userLabel')).toHaveText('Jamie · Room access');
     await guest.getByRole('button',{name:'Leave room'}).click();
     await expect(guest.getByRole('button',{name:'Join watch party'})).toBeVisible();
     assert.deepEqual(errors,[]);
-    console.log(JSON.stringify({joined:2,convertedMKV:Boolean(transcodeFixture),localObservedDriftSeconds:Number(drift.toFixed(3)),rangeStatus:range.status(),videoDurationSeconds:guestVideo.duration,mobileWidth:390,passed:['same default room from URL without a code','invalid file and drag/drop','real protected video and range bytes','shared play/pause/seek','local volume','emoji chat','reconnect and reload','GitHub release UI (mock)','leave and host promotion']},null,2));
+    console.log(JSON.stringify({joined:2,convertedMKV:Boolean(transcodeFixture),localObservedDriftSeconds:Number(drift.toFixed(3)),rangeStatus:range.status(),videoDurationSeconds:guestVideo.duration,mobileWidth:390,passed:['same default room from URL without a code','invalid file and drag/drop','real protected video and range bytes','shared play/pause/seek','local volume','emoji chat','reconnect and reload','GitHub release UI (mock)','remaining Direct member keeps media access']},null,2));
   } finally { await browser.close(); }
 })().catch(err=>{console.error(err);process.exit(1);});

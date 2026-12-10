@@ -84,6 +84,7 @@
   let roomList = [], roomID = null, listTimer = 0, selectionEpoch = 0;
   let requestingList = false, importRequest = null;
   let source = video.getAttribute('src') || '';
+  let canShare=false, canImport=false, shareOnPick=false;
   let chosen = null;
   let generation = 0;
   let selectedForThisSource = false;
@@ -116,7 +117,8 @@
 
   function syncTracks() {
     updateSource();
-    link.hidden=!subtitleEndpoint();
+    link.hidden=!subtitleEndpoint()||!canShare||!canImport;
+    share.hidden=!subtitleEndpoint()||!canShare||!localText;
     const available = nativeTracks();
     if (chosen && chosen !== local && chosen !== room && !available.includes(chosen)) chosen = null;
     if (!selectedForThisSource) {
@@ -276,7 +278,7 @@
   shareButton.addEventListener('click',async()=>{
     updateSource();
     const endpoint=subtitleEndpoint(), current=generation;
-    if(!endpoint||!localText||shareButton.disabled) return;
+    if(!endpoint||!localText||!canShare||shareButton.disabled) return;
     if(new TextEncoder().encode(localText).length > 512*1024) {status.textContent='Room subtitle files must be 512 KB or smaller.';return;}
     shareButton.disabled=true;
     try {
@@ -297,7 +299,7 @@
     event.preventDefault();
     updateSource();
     const endpoint=subtitleEndpoint(), current=generation;
-    if(!endpoint||importRequest) return;
+    if(!endpoint||!canShare||!canImport||importRequest) return;
     const url=linkURL.value.trim();
     let parsed;
     try { parsed=new URL(url); } catch {}
@@ -337,15 +339,32 @@
       }
     }
   });
-  pick.addEventListener('click', () => picker.click());
+  document.addEventListener('lanowatch-subtitle-access',({detail})=>{
+    if(detail.share===canShare&&detail.links===canImport)return;
+    canShare=detail.share; canImport=detail.links;
+    syncTracks();
+  });
+  document.getElementById('roomCaptionFile')?.addEventListener('click',()=>{
+    if(!canShare)return;
+    shareOnPick=true;
+    picker.click();
+  });
+  document.getElementById('roomCaptionLink')?.addEventListener('click',()=>{
+    if(!canShare||!canImport)return;
+    showPanel(true);
+    link.open=true;
+    linkURL.focus();
+  });
+  pick.addEventListener('click', () => {shareOnPick=false;picker.click();});
   picker.addEventListener('change', async () => {
     updateSource();
     const file = picker.files?.[0];
-    const current = generation;
-    picker.value = '';
+    const current = generation, roomFile=shareOnPick;
+    shareOnPick=false;picker.value = '';
     if (!file || !source) return;
     try {
       if (!/\.(srt|vtt)$/i.test(file.name)) throw Error('Choose a .srt or .vtt subtitle file.');
+      if (roomFile&&file.size>512*1024) throw Error('Room subtitle files must be 512 KB or smaller.');
       if (file.size > 2 * 1024 * 1024) throw Error('Subtitle files must be 2 MB or smaller.');
       const raw=await file.text();
       const type=/\.vtt$/i.test(file.name)?'vtt':'srt';
@@ -365,8 +384,9 @@
       applyPreferences();
       status.textContent = 'Local subtitles on. Other viewers are unchanged.';
       syncTracks();
+      if(roomFile&&canShare) {showPanel(true);shareButton.click();}
     } catch (error) {
-      if (current === generation) status.textContent = error.message || 'This subtitle file could not be opened.';
+      if (current === generation) {if(roomFile)showPanel(true);status.textContent = error.message || 'This subtitle file could not be opened.';}
     }
   });
 

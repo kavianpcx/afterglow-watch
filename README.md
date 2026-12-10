@@ -13,9 +13,9 @@
 | Mac with Apple silicon | [Lanowatch.app preview ZIP](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-macos-arm64-preview.zip) · Extract and open the app |
 | Android | [Preview APK](https://github.com/kavianpcx/lanowatch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) · Opens as **Afterglow Watch Preview** |
 | Browser | Open the host's server address directly. No download. |
-| Linux VPS (x86-64) | [Server archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/lanowatch-server-v0.3.1-linux-amd64.tar.gz) · Use the server steps below |
+| Linux VPS (x86-64) | [Server archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.2/lanowatch-server-v0.3.2-linux-amd64.tar.gz) · Use the server steps below |
 
-[All release files](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.1) · [Server and Linux client SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/LANOWATCH-SHA256SUMS.txt) · [Windows and Mac SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-DESKTOP-SHA256SUMS.txt)
+[Server v0.3.2 release](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.2) · [Server SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.2/LANOWATCH-SHA256SUMS.txt) · [Linux desktop v0.3.1 SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/LANOWATCH-SHA256SUMS.txt) · [Windows and Mac SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-DESKTOP-SHA256SUMS.txt)
 
 <details>
 <summary>Preview, signing and existing installations</summary>
@@ -62,27 +62,32 @@ cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
 - Once the server starts, copy the full URL after **`CONNECT URL:`** into **Server address** in the Lanowatch **client**, then press **Connect**. In Shared mode, enter the room code separately. Keep the VPS terminal open.
 
 <details>
-<summary>Upgrade an existing 0.3.0 server or roll back</summary>
+<summary>Upgrade an existing server or roll back</summary>
 
-Run the download command above first. It installs 0.3.1 separately and does not overwrite or stop 0.3.0. Wait until everyone leaves, stop the old terminal session with **Ctrl+C**, then run the start command above. Rooms and chat do not transfer when restarting the server.
+Run the download command above first. It installs 0.3.2 separately and does not overwrite or stop 0.3.0 or 0.3.1. Existing clients can keep the same server address. Wait until everyone leaves, stop the old terminal session with **Ctrl+C**, then run the start command above. Rooms and chat do not transfer when restarting the server.
 
-To return to 0.3.0, stop the new session and run these two commands in Bash:
+To return to 0.3.1, stop the new session and run these two commands in Bash:
 
 ```bash
-git -C "$HOME/lanowatch-managed" fetch --depth=1 origin tag v0.3.1
-bash <(git -C "$HOME/lanowatch-managed" show v0.3.1:scripts/setup-managed-https.sh)
+git -C "$HOME/lanowatch-managed" fetch --depth=1 origin 990359fab8e9b9a845d25c582d7b7972980fd6e4
+bash <(git -C "$HOME/lanowatch-managed" show FETCH_HEAD:scripts/setup-managed-https.sh)
 ```
 
-The helper preserved in the release tag starts the prior 0.3.0 installation. Restarting either version needs the old session to be stopped first.
+This uses the prior helper with its original pinned checksum. It requires the already-downloaded 0.3.1 installation.
 
 </details>
 
 To restart, stop the running server with Ctrl+C in its terminal, then use step 2. Restarting clears active rooms and chat. [Advanced setup and troubleshooting](docs/linux-server.md)
 
+## Room permissions
+
+- **Direct:** everyone who can reach the server can join and add films and shared subtitles. Use Direct only on a server restricted to people you trust.
+- **Shared:** select **Create room** or enter a code under **Join room**. Copy the invitation code beside **Copy server URL**. Guests start as Observers and can watch, chat and use their own subtitles. In **Who’s here?**, the host can use **⋯** beside a guest to allow or revoke video and room subtitles, or remove that session. Removal is not a permanent ban; anyone who still has the room code can rejoin as an Observer.
+
 ## Use film links and subtitles
 
-- **Film:** choose a file, or select **Add video by link** and paste a direct HTTPS video link from a trusted host enabled on the server. No login, download page, or redirect. Lanowatch prepares one copy on the server and streams it to the room.
-- **Subtitles:** once a film is ready, open **CC** beside fullscreen. Open an **SRT** or **WebVTT** file and select **Share with room**, or choose **Add subtitle by link** and paste a direct HTTPS link from an enabled host. A file can go with a film link, and a subtitle link can go with a film upload. Other viewers can pick **Room** under CC.
+- **Film:** choose a file, or paste into **Add video by link** a direct HTTPS video link from a trusted host enabled on the server. No login, download page, or redirect. Lanowatch prepares one copy on the server and streams it to the room.
+- **Subtitles:** once a film is ready, use **Subtitle file** for SRT or WebVTT, or choose **Subtitle link** and paste a direct HTTPS link from an enabled host. A file can go with a film link, and a subtitle link can go with a film upload. Other viewers can pick **Room** under CC.
 - **Personal settings:** each viewer can change caption color, size, and timing without affecting anyone else. Burned-in subtitles are part of the picture and can't be changed. If a link option is missing, check **Link hosts** on the server; for older clients, try the host's address in a browser.
 
 See [playback and subtitles](docs/playback.md) and [configuring trusted link hosts](docs/linux-server.md#allow-direct-video-links-optional).

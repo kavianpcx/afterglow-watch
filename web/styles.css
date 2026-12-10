@@ -53,10 +53,6 @@ main{flex:1;padding-block:42px 32px}.lobby{min-height:min(67vh,630px);display:gr
 .sharedEntry input[aria-invalid=true],#serverURL[aria-invalid=true]{border-color:#ff8592}
 #retryConfig{margin-top:11px}
 .roomShare{display:flex;align-items:center;justify-content:space-between;gap:12px;max-width:100%;margin:0 0 16px;padding:13px 15px;border:1px solid #554351;border-radius:12px;background:linear-gradient(120deg,#30232e,#211e26)}
-.roomShare .overline{color:#ffb4bc;margin-bottom:3px;display:block}
-.roomShare strong{font:700 clamp(.95rem,3vw,1.08rem)/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.105em;overflow-wrap:anywhere;user-select:all;color:var(--white)}
-.roomShare p{color:var(--dim);font-size:.77rem;line-height:1.35;margin-top:3px}
-@media(max-width:460px){.roomShare{padding:10px 11px}.roomShare .btn svg{display:none}.roomShare .btn{font-size:.76rem;padding-inline:8px}.roomShare .overline{font-size:.62rem}.roomShare strong{letter-spacing:.04em}}
 
 .controlrow .skip{color:#f4dce4}.controlrow .skip svg{width:22px;height:22px}.controlrow .time{white-space:nowrap}
 @media(max-width:460px){
@@ -90,3 +86,21 @@ html[data-native-shared] #lobby .sharedEntry .rule{margin-block:8px}
 @media(max-width:520px){.mediaButtons{justify-content:flex-start}.mediameta{align-items:flex-start;flex-wrap:wrap}.pendingVideo{padding:8px 9px}.pendingActions .btn{min-height:30px;padding:4px 8px}}
 .pendingCopy progress{display:block;width:100%;height:.5rem;margin-top:8px;accent-color:var(--accent)}
 .pendingActions .btn svg,.mediaButtons .btn svg{width:15px;height:15px}
+
+/* The room code is a selectable field, next to the server URL. */
+.headActions{flex-wrap:wrap}
+.headActions .roomShare{padding:3px; margin:0;gap:3px;border-radius:10px}
+.roomShare input[readonly]{width:15ch;height:34px;padding:4px 6px;text-align:center;border:0;background:#211a23;font-family:ui-monospace,Consolas,monospace;font-size:.81rem;letter-spacing:.065em;user-select:all;color:#ffd2d8}
+.roomShare .btn{min-height:34px;padding:5px 8px;white-space:nowrap}
+.who ul{display:grid;max-height:160px}
+.who li{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.who .memberActions{flex:0 1 auto;min-width:28px}
+.memberActions summary{list-style:none;text-align:right;font-size:1.15rem;line-height:1;cursor:pointer}
+.memberActions summary::-webkit-details-marker{display:none}
+.memberActions .btn{display:block;width:100%;margin-top:5px;padding:4px 7px;min-height:28px;font-size:.73rem}
+.memberActions .btn:last-child{color:#ffbbc4}
+.linkPanel h3,.subtitleTools h3{margin:0;font-size:.9rem;display:flex;align-items:center;gap:7px}
+.linkPanel h3 svg{width:17px;height:17px}
+.linkPanel{padding:12px 14px}
+.subtitleTools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.subtitleTools p{margin:4px 0 0}

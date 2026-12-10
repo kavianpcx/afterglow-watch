@@ -171,6 +171,7 @@ func TestTwoViewersPlaybackChatAndRanges(t *testing.T) {
 		t.Fatalf("chat not shared: %+v", msgs)
 	}
 
+	changeMember(t, a, ts.URL, host.Code, guest.ID, "grant", 200)
 	call(t, a, ts.URL, "POST", roomPath+"/leave", nil, nil, 200)
 	if g := state(b).Members; len(g) != 1 || g[0].Host {
 		t.Fatalf("shared guest was promoted: %+v", g)

@@ -3,10 +3,10 @@
 set -euo pipefail
 
 readonly service_user=lanowatch-svc unit=lanowatch-managed-https.service
-readonly install_dir=/opt/lanowatch-managed-0.3.1 state_dir=/var/lib/lanowatch-managed-https
+readonly install_dir=/opt/lanowatch-managed-0.3.2 state_dir=/var/lib/lanowatch-managed-https
 readonly caddy_version=2.11.9
 readonly caddy_archive_sha=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
-readonly lanowatch_sha=90eb8c743ff47cf93cd177ae4ccf3b87dbefefc557ade147ab3ae2da011de7ac
+readonly lanowatch_sha=f1d4b22fd48a258065db1d7aa3701c3cec966108e38304a5ba2b07857f656bc3
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
@@ -141,7 +141,7 @@ if [[ $mode == --download-only ]]; then
   temp=$(mktemp -d "$install_dir/.download.XXXXXXXX")
   trap 'rm -rf -- "$temp"' EXIT
   if [[ ! -e "$install_dir/lanowatch" && ! -L "$install_dir/lanowatch" ]]; then
-    download https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/lanowatch-server-v0.3.1-linux-amd64.tar.gz "$temp/lanowatch.tar.gz"
+    download https://github.com/kavianpcx/lanowatch/releases/download/v0.3.2/lanowatch-server-v0.3.2-linux-amd64.tar.gz "$temp/lanowatch.tar.gz"
     tar -xOzf "$temp/lanowatch.tar.gz" ./lanowatch > "$temp/lanowatch"
     check_hash "$temp/lanowatch" "$lanowatch_sha" || die 'The Lanowatch binary did not match its pinned checksum.'
     install -m 755 "$temp/lanowatch" "$install_dir/lanowatch"

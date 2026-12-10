@@ -131,10 +131,10 @@ function applyMembership(joined){
   if(!joined||!codePattern.test(joined.code)||typeof joined.name!=='string'||(joined.defaultRoom?config.mode!=='direct':config.mode!=='shared'))throw Error('This server returned a room that does not match its configured mode.');
   epoch++; session=joined; snapshot=null; mediaVersion=null; sampled=false; lastRevision=null; blocked=false; messageIDs=''; memberIDs='';
   save(roomKey,JSON.stringify(sessionRecord()));save(nameKey,joined.name);
-  $('lobby').hidden=true;$('room').hidden=false;$('roomMode').textContent=joined.defaultRoom?'SERVER ROOM':'PRIVATE ROOM';$('userLabel').textContent=joined.name+(joined.host?' · Host':'');
+  $('lobby').hidden=true;$('room').hidden=false;$('roomMode').textContent=joined.defaultRoom?'SERVER ROOM':'PRIVATE ROOM';$('userLabel').textContent=joined.name+(joined.defaultRoom?' · Room access':joined.host?' · Host':'');
   $('inviteFallback').hidden=true;$('inviteValue').value='';
   $('roomShare').hidden=joined.defaultRoom;
-  $('actualRoomCode').textContent=joined.defaultRoom?'':joined.code;
+  $('actualRoomCode').value=joined.defaultRoom?'':joined.code;
   input.value='';emojiOpen(false);
   $('optimize').checked=false;paintFormats();paintMediaTools(null);
   $('pickHero').hidden=!joined.host;$('pick').hidden=true;$('placeholder').hidden=false;$('controls').hidden=true;
@@ -150,7 +150,7 @@ function depart(message=''){
   video.pause();video.removeAttribute('src');video.load();
   $('autoplay').hidden=true;$('uploadBox').hidden=true;$('room').hidden=true;$('lobby').hidden=false;
   $('roomNotice').textContent='';$('lobbyNotice').textContent=message;
-  input.value='';emojiOpen(false);$('inviteValue').value='';$('actualRoomCode').textContent='';
+  input.value='';emojiOpen(false);$('inviteValue').value='';$('actualRoomCode').value='';
   $('memberCount').textContent='0';$('members').replaceChildren();$('chatLog').replaceChildren();
   $('mediaTitle').textContent='No film queued';$('playStatus').textContent='Waiting for video';$('sceneHint').textContent='Invite your friends while you get settled.';
   document.title='Lanowatch • Watch together';$('name').value=stored(nameKey)||'';
@@ -175,19 +175,19 @@ async function poll(which){
     if(session.host!==own.host){
       session.host=own.host;
       save(roomKey,JSON.stringify(sessionRecord()));
-      $('userLabel').textContent=session.name+(session.host?' · Host':'');
+      $('userLabel').textContent=session.name+(session.defaultRoom?' · Room access':session.host?' · Host':'');
       $('pickHero').hidden=!session.host;
       $('pick').hidden=!session.host||!next.media;
       $('emptyTitle').textContent=session.host?'Bring a film to the room':'Nothing on screen yet';
       $('emptyText').textContent=session.host?'Drop a video here or choose a supported file.':'The host will add a video when they’re ready.';
       paintFormats();
-      if(session.host)notice('You’re now the host. You can choose or replace the room video.');
+
     }
     snapshot=next;applySnapshot(next);
     status('Connected');return true;
   }catch(e){
     if(which!==epoch||flight!==controller)return false;
-    if(e.status===401||e.status===403||e.status===404||e.status===410){depart('This room has ended or the server restarted. Join again to reconnect.');return false;}
+    if(e.status===401||e.status===403||e.status===404||e.status===410){depart('Your room session ended or you were removed. Join again to reconnect.');return false;}
     status('Reconnecting…','retry');delay=1700;return false;
   }finally{
     clearTimeout(timeout);
@@ -218,11 +218,11 @@ function applySnapshot(state){
   synchronize();
   renderMembers(state.members||[]);renderMessages(state.messages||[]);
 }
-function canOfferVideo(state=snapshot){return !!session&&(state?.mediaPermissions?.offer??session.host);}
+function canOfferVideo(state=snapshot){return !!session&&(state?.mediaPermissions?.offer??(session.defaultRoom||session.host));}
 function setText(node,value){if(node.textContent!==value)node.textContent=value;}
 function closeRemoval(){removeVersion=null;$('removeConfirm').hidden=true;}
 function resetMediaTools(){
-  closeRemoval();$('linkPanel').open=false;$('linkForm').reset();
+  closeRemoval();$('linkForm').reset();
   seenProposal=null;finishReport=null;hideProposalToast();
   $('pendingNotice').hidden=true;setText($('pendingHeading'),'');setText($('pendingDetails'),'');
 }
@@ -246,6 +246,10 @@ function paintMediaTools(state){
   $('pick').title=permissions.remove?'The current video plays until the new one is ready':'The current sharer must approve your suggestion';
   $('linkPanel').hidden=!offer||!permissions.links;
   $('linkDisabled').hidden=!offer||permissions.links||!state;
+  $('roomSubtitleTools').hidden=!offer||!media||!document.getElementById('captions');
+  $('roomCaptionLink').disabled=!permissions.links;
+  $('roomCaptionLink').title=permissions.links?'':'Ask the server administrator to enable link import.';
+  document.dispatchEvent(new CustomEvent('lanowatch-subtitle-access',{detail:{share:offer&&!!media,links:permissions.links===true}}));
   $('loadLink').disabled=blocked;
   setText($('linkHint'),media&&(permissions.remove||offer)
     ?(permissions.remove?'The current video stays until your new video is ready.':'The current video stays until the sharer approves your suggestion.')
@@ -387,10 +391,48 @@ function updateTime(){
   const ready=canSkip();skipButtons.forEach(b=>b.disabled=!ready);
 }
 function renderMembers(members){
-  const id=JSON.stringify(members.map(m=>[m.id,m.name,m.host]));
+  const manageable=config.mode==='shared'&&session.host;
+  const id=JSON.stringify([manageable,members.map(m=>[m.id,m.name,m.host,m.canAddMedia])]);
   if(id===memberIDs)return;
   memberIDs=id;$('memberCount').textContent=String(members.length);
-  $('members').replaceChildren(...members.map(m=>{const el=document.createElement('li');el.textContent=m.name+(m.host?' · Host':'')+(m.id===session.id?' (you)':'');return el;}));
+  $('members').replaceChildren(...members.map(m=>{
+    const row=document.createElement('li'), label=document.createElement('span');
+    const role=session.defaultRoom?'Room access':m.host?'Host':m.canAddMedia?'Contributor':'Observer';
+    label.textContent=m.name+' · '+role+(m.id===session.id?' (you)':'');
+    row.append(label);
+    if(!manageable||m.host||m.id===session.id)return row;
+
+    const actions=document.createElement('details'), menu=document.createElement('summary');
+    actions.className='memberActions';
+    menu.textContent='⋯'; menu.setAttribute('aria-label','Manage '+m.name);menu.title='Manage '+m.name;
+    const permissions=document.createElement('button'), kick=document.createElement('button');
+    permissions.className=kick.className='btn neutral';
+    permissions.type=kick.type='button';
+    permissions.setAttribute('aria-pressed',String(m.canAddMedia===true));
+    permissions.textContent=m.canAddMedia?'Revoke media access':'Allow video and subtitles';
+    kick.textContent='Kick out';
+    permissions.addEventListener('click',()=>update(m.canAddMedia?'revoke':'grant'));
+    kick.addEventListener('click',()=>{
+      if(kick.dataset.confirm==='true')update('kick');
+      else {kick.textContent='Confirm kick';kick.dataset.confirm='true';}
+    });
+    actions.addEventListener('toggle',()=>{
+      if(!actions.open){kick.textContent='Kick out';delete kick.dataset.confirm;}
+    });
+    async function update(action){
+      permissions.disabled=kick.disabled=true;
+      const which=epoch;
+      try{
+        await request(path()+'/member','POST',{memberId:m.id,action});
+        if(which!==epoch)return;
+        actions.open=false;
+        notice(action==='kick'?m.name+' was removed. They can rejoin with the code.':m.name+(action==='grant'?' can now add video and subtitles.':' can no longer add media.'));
+        poll(which);
+      }catch(e){if(which===epoch)notice(errorText(e));}
+      finally{permissions.disabled=kick.disabled=false;}
+    }
+    actions.append(menu,permissions,kick);row.append(actions);return row;
+  }));
 }
 function renderMessages(messages){
   const ids=JSON.stringify(messages.map(m=>m.id));if(ids===messageIDs)return;messageIDs=ids;
@@ -612,7 +654,7 @@ function sendVideo({method,route,body,label,preparing,headers,isLink=false}){
     if(which!==epoch)return;
     let payload={};try{payload=JSON.parse(xhr.responseText);}catch{}
     if(xhr.status===201||xhr.status===202){
-      if(isLink){$('linkForm').reset();$('linkPanel').open=false;}
+      if(isLink){$('linkForm').reset();}
       notice(xhr.status===202?'Suggestion is ready. The current video sharer can approve it now or later.':'Video ready for everyone.');
       clearTimeout(timer);flight?.abort();poll(which);
     }else{

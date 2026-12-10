@@ -111,7 +111,8 @@ func TestVideoLinkAndReplacementLifecycle(t *testing.T) {
 	defer srv.Close()
 	a, b, c := client(t), client(t), client(t)
 	id := admit(t, a, srv.URL, "", "Owner")
-	admit(t, b, srv.URL, id.Code, "Friend")
+	friend := admit(t, b, srv.URL, id.Code, "Friend")
+	changeMember(t, a, srv.URL, id.Code, friend.ID, "grant", 200)
 	admit(t, c, srv.URL, id.Code, "Third")
 	p := "/api/rooms/" + id.Code
 	state := func(user *http.Client) queueTestState {
@@ -238,7 +239,8 @@ func TestProposalCancelDuringTransferKeepsCurrent(t *testing.T) {
 	defer srv.Close()
 	a, b := client(t), client(t)
 	id := admit(t, a, srv.URL, "", "Owner")
-	admit(t, b, srv.URL, id.Code, "Friend")
+	friend := admit(t, b, srv.URL, id.Code, "Friend")
+	changeMember(t, a, srv.URL, id.Code, friend.ID, "grant", 200)
 	p := "/api/rooms/" + id.Code
 	orig := decode[movie](t, call(t, a, srv.URL, "PUT", p+"/media", map[string]string{"Content-Type": "video/mp4"}, queueTestMP4, 201))
 	result := make(chan int, 1)
@@ -292,7 +294,8 @@ func TestQueuedFinishedFencesAndUnqueuedApprovePlays(t *testing.T) {
 	defer srv.Close()
 	a, b := client(t), client(t)
 	id := admit(t, a, srv.URL, "", "Owner")
-	admit(t, b, srv.URL, id.Code, "Friend")
+	friend := admit(t, b, srv.URL, id.Code, "Friend")
+	changeMember(t, a, srv.URL, id.Code, friend.ID, "grant", 200)
 	p := "/api/rooms/" + id.Code
 	state := func(user *http.Client) queueTestState {
 		return decode[queueTestState](t, call(t, user, srv.URL, "GET", p+"/state", nil, nil, 200))
