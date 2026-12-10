@@ -36,7 +36,7 @@ Lanowatch was previously named Afterglow Watch. Existing clients can keep the sa
 
 ## Host on Linux
 
-On a Debian/Ubuntu x86-64 VPS, allow TCP **80 and 443**. Run these commands in the VPS terminal as root.
+On a Debian/Ubuntu x86-64 VPS with systemd, allow inbound TCP **80 and 443**. Run these commands in the VPS terminal as root. If another app already listens on 80, 443 or 8080, use the [existing-proxy instructions](docs/linux-server.md#3-give-friends-a-reachable-https-address) instead of starting a second proxy.
 
 **1. Download once. This does not start the server.**
 
@@ -59,7 +59,7 @@ cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
 
 - If your public IP is detected, press **Enter** to accept it. Otherwise, type the public IP shown in your VPS panel.
 - The script shows the HTTPS address, then asks for the mode. Press **1** for **Direct** (no code) or **2** for **Shared** (Create room / Join room). Press Enter to skip **Trusted link hosts** if you only want file uploads.
-- Once the server starts, copy the full URL after **`CONNECT URL:`** into **Server address** in the Lanowatch **client**, then press **Connect**. In Shared mode, enter the room code separately. Keep the VPS terminal open.
+- Once the server starts, copy the full URL after **`CONNECT URL:`** into **Server address** in the Lanowatch **client**, then press **Connect**. In Shared mode, create a room or enter its code separately. Keep the VPS terminal open. Test the HTTPS address from another device before sharing it.
 
 <details>
 <summary>Upgrade an existing server or roll back</summary>
@@ -77,7 +77,7 @@ This uses the prior helper with its original pinned checksum. It requires the al
 
 </details>
 
-To restart, stop the running server with Ctrl+C in its terminal, then use step 2. Restarting clears active rooms and chat. [Advanced setup and troubleshooting](docs/linux-server.md)
+To restart, stop the running server with Ctrl+C in its terminal, then use step 2. Restarting clears active rooms and chat. The managed setup keeps its downloaded binaries, service account and certificate files on the VPS. For a test without a public listener or system changes, use the [private SSH test](docs/linux-server.md#private-ssh-test) instead.
 
 ## Room permissions
 
