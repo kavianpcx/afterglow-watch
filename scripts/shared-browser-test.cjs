@@ -41,6 +41,18 @@ const base = process.env.BASE_URL || 'http://127.0.0.1:18125';
     await host.getByRole('button',{name:'Send message'}).click();
     await expect(guest.getByRole('log')).toContainText('Only the first room can see this');
     await expect(other.getByRole('log')).not.toContainText('Only the first room can see this');
+    await expect(host.getByRole('log')).toHaveCSS('scrollbar-color','rgb(166, 124, 140) rgb(33, 26, 35)');
+    await host.getByRole('button',{name:'Leave room',exact:true}).click();
+    await expect(guest.getByRole('log')).toContainText('Only the first room can see this');
+    await guest.getByRole('button',{name:'Leave room',exact:true}).click();
+    await expect(guest.getByRole('button',{name:'Create room',exact:true})).toBeVisible();
+    await guest.getByRole('textbox',{name:'Room code'}).fill(code);
+    await guest.getByRole('button',{name:'Join room',exact:true}).click();
+    await expect(guest.getByRole('button',{name:'Create room',exact:true})).toBeVisible();
+    await expect(guest.getByRole('textbox',{name:'Room code'})).toHaveAttribute('aria-invalid','true');
+    await guest.getByRole('button',{name:'Create room',exact:true}).click();
+    await expect(guest.getByRole('log')).toBeVisible();
+    await expect(guest.getByRole('log')).not.toContainText('Only the first room can see this');
     assert.equal(autoJoinRequests,0);
     console.log('Shared mode: no automatic direct entry, room created, URL and code copied separately, lowercase code works; two rooms and their chat are isolated.');
   }finally{await b.close();}

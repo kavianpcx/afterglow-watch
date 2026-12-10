@@ -35,7 +35,7 @@ var assets embed.FS
 
 const (
 	sessionCookie = "afterglow_session"
-	roomIdle      = 2 * time.Hour
+	roomIdle      = 3 * time.Minute // Reconnect grace when all members stop polling.
 	roomLimit     = 8
 	memberLimit   = 16
 	messageLimit  = 80
@@ -228,12 +228,22 @@ func (s *watchServer) retire(m *movie) {
 		}
 	}
 }
+
+// closeRoomLocked ends the session and discards all in-memory chat.
+func (s *watchServer) closeRoomLocked(code string, rm *room) {
+	s.clearProposal(rm)
+	s.retire(rm.media)
+	rm.chats = nil
+	delete(s.rooms, code)
+	if s.defaultCode == code {
+		s.defaultCode = ""
+	}
+}
+
 func (s *watchServer) expireLocked(t time.Time) {
 	for id, rm := range s.rooms {
 		if t.Sub(rm.touched) > roomIdle {
-			s.clearProposal(rm)
-			s.retire(rm.media)
-			delete(s.rooms, id)
+			s.closeRoomLocked(id, rm)
 		}
 	}
 }
@@ -452,9 +462,7 @@ func (s *watchServer) enter(r *http.Request, code string) (*room, *member, int) 
 		return nil, nil, http.StatusNotFound
 	}
 	if t.Sub(rm.touched) > roomIdle {
-		s.clearProposal(rm)
-		s.retire(rm.media)
-		delete(s.rooms, code)
+		s.closeRoomLocked(code, rm)
 		return nil, nil, http.StatusNotFound
 	}
 	m := rm.members[tokenFrom(r)]
@@ -591,9 +599,7 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 			}
 		}
 		if len(rm.order) == 0 {
-			s.clearProposal(rm)
-			s.retire(rm.media)
-			delete(s.rooms, code)
+			s.closeRoomLocked(code, rm)
 		} else if m.Host {
 			rm.members[rm.order[0]].Host = true
 		}
