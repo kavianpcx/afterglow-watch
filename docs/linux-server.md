@@ -178,3 +178,23 @@ journalctl --user -u lanowatch -n 30 --no-pager
 ```
 
 Copy the address after `CONNECT URL:` from that log. The service has no terminal for the `more` menu. To switch permanently, edit the unit to use `--room-mode shared`, then run `systemctl --user daemon-reload` and `systemctl --user restart lanowatch`. Restarting clears rooms and chat. If you use FFmpeg or approved link hosts, add the same tested flags to `ExecStart`. Use `systemctl --user disable --now lanowatch` to stop and disable this service.
+
+
+## Upgrade or roll back the guided install
+
+Download the new server without stopping the existing one:
+
+```bash
+git -C "$HOME/lanowatch-managed" fetch origin main && \
+git -C "$HOME/lanowatch-managed" merge --ff-only FETCH_HEAD && \
+bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh" --download-only
+```
+
+When the room is empty, stop the old server with **Ctrl+C** and run the [Start command](../README.md#host-on-linux). Existing clients keep the server URL. Active rooms and chat do not survive a server restart.
+
+To return to 0.3.1, stop 0.3.2 and run these commands in Bash. This requires the previously downloaded 0.3.1 binary and keeps its original checksum checks:
+
+```bash
+git -C "$HOME/lanowatch-managed" fetch --depth=1 origin 990359fab8e9b9a845d25c582d7b7972980fd6e4
+bash <(git -C "$HOME/lanowatch-managed" show FETCH_HEAD:scripts/setup-managed-https.sh)
+```
