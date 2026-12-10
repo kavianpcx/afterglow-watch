@@ -13,12 +13,12 @@ For the manual examples, download the Linux **server** archive and its **Server 
 ```bash
 sha256sum --strict -c LANOWATCH-SHA256SUMS.txt
 mkdir -p "$HOME/lanowatch-server"
-tar -xzf lanowatch-server-v0.3.2-linux-amd64.tar.gz -C "$HOME/lanowatch-server"
+tar -xzf lanowatch-server-v0.3.3-linux-amd64.tar.gz -C "$HOME/lanowatch-server"
 cd "$HOME/lanowatch-server"
 ./lanowatch --version
 ```
 
-Continue only if the checksum reports `OK` and the executable reports `0.3.2`. This is the Linux server package, not the Windows or Linux desktop client. If migrating an existing systemd service from the old `afterglow` filename, update its `ExecStart` to point to the extracted `lanowatch`. Clients can keep the same server URL.
+Continue only if the checksum reports `OK` and the executable reports `0.3.3`. This is the Linux server package, not the Windows or Linux desktop client. If migrating an existing systemd service from the old `afterglow` filename, update its `ExecStart` to point to the extracted `lanowatch`. Clients can keep the same server URL.
 
 ### Private SSH test
 
@@ -192,9 +192,9 @@ bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh" --download-only
 
 When the room is empty, stop the old server with **Ctrl+C** and run the [Start command](../README.md#host-on-linux). Existing clients keep the server URL. Active rooms and chat do not survive a server restart.
 
-To return to 0.3.1, stop 0.3.2 and run these commands in Bash. This requires the previously downloaded 0.3.1 binary and keeps its original checksum checks:
+To return to 0.3.2, stop 0.3.3 and run these commands in Bash. This requires the previously downloaded 0.3.2 binary and keeps its original checksum checks:
 
 ```bash
-git -C "$HOME/lanowatch-managed" fetch --depth=1 origin 990359fab8e9b9a845d25c582d7b7972980fd6e4
+git -C "$HOME/lanowatch-managed" fetch --depth=1 origin d0c7083ebbce1e95361c1100f400e5ff17a0866f
 bash <(git -C "$HOME/lanowatch-managed" show FETCH_HEAD:scripts/setup-managed-https.sh)
 ```

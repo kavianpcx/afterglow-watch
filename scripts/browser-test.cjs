@@ -30,6 +30,14 @@ async function postChat(page, text){
     const invite=await host.evaluate(()=>navigator.clipboard.readText());
     assert.equal(invite,new URL('/',base).href);
     await guest.goto(invite);
+    const touchIcon = guest.locator('link[rel="apple-touch-icon"]');
+    await expect(touchIcon).toHaveAttribute('href','/icon-192.png');
+    assert.deepEqual(await touchIcon.evaluate(async link => {
+      const icon = new Image();
+      icon.src=link.href;
+      await icon.decode();
+      return [icon.naturalWidth,icon.naturalHeight];
+    }),[192,192]);
     await guest.getByLabel('Your display name').fill('Jamie');
     await expect(guest.getByLabel('Room code',{exact:true})).toBeHidden();
     await guest.getByRole('button',{name:'Join watch party'}).click();
@@ -89,10 +97,32 @@ async function postChat(page, text){
     await guest.getByRole('button',{name:'🍿',exact:true}).click();
     await guest.getByRole('button',{name:'Send message'}).click();
     await expect(host.getByRole('log').getByText('🍿',{exact:true})).toBeVisible();
-    await host.route('https://api.github.com/repos/kavianpcx/lanowatch/releases/latest', route=>route.fulfill({json:{tag_name:'v0.3.1',draft:false,prerelease:false},headers:{'access-control-allow-origin':'*'}}));
-    await host.getByRole('button',{name:'Check for updates'}).click();
-    await expect(host.getByRole('dialog')).toContainText('v0.3.1 is available');
-    await host.getByRole('button',{name:'Done'}).click();
+    const getVersion = async()=> (await (await hostContext.request.get(base+'/api/config')).json()).version;
+    const running = await getVersion();
+    assert.match(running,/^[0-9]+\.[0-9]+\.[0-9]+$/);
+    const [major,minor,patch]=running.split('.').map(Number);
+    const mock = 'https://api.github.com/repos/kavianpcx/lanowatch/releases/latest';
+    let latest = running, remoteStatus = 200;
+    await host.route(mock, route=>route.fulfill({status:remoteStatus,json:{tag_name:'v'+latest,draft:false,prerelease:false},headers:{'access-control-allow-origin':'*'}}));
+    const dialog = host.getByRole('dialog',{name:'Software updates'});
+    async function checkUpdates(expected){
+      await host.getByRole('button',{name:'Check for updates'}).click();
+      await expect(dialog).toContainText(expected);
+      await host.getByRole('button',{name:'Done'}).click();
+    }
+    await checkUpdates('Server: v'+running+'. You’re running the latest stable version.');
+    latest = [major,minor,patch+1].join('.');
+    await checkUpdates('Server: v'+running+'. v'+latest+' is available. The server administrator installs it. Reconnect to load the updated player.');
+    remoteStatus = 503;
+    await checkUpdates('Server: v'+running+'. I couldn’t check the latest release.');
+    if (patch > 0) {
+      remoteStatus = 200;
+      latest = [major,minor,patch-1].join('.');
+      await checkUpdates('Server: v'+running+'. Latest stable GitHub release: v'+latest+'.');
+    }
+    await host.route('**/api/config',route=>route.fulfill({status:503}));
+    await checkUpdates('I couldn’t read this server’s version.');
+    await host.unroute('**/api/config');
     await guestContext.setOffline(true);
     await expect(guest.locator('#connection')).toHaveText('Reconnecting…',{timeout:10000});
     await guestContext.setOffline(false);

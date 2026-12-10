@@ -72,7 +72,13 @@ async function ipFixture(){
       await chrome.getByRole('button',{name:'Connect',exact:true}).click();
       const page = await view;
       await expect.poll(()=>new URL(page.url()).origin).toBe(new URL(expected).origin);
-      if (checkSpellcheck) assert.equal(await app.evaluate(({webContents}, url)=>webContents.getAllWebContents().find(w=>w.getURL()===url).session.isSpellCheckerEnabled(),page.url()),false);
+      if (checkSpellcheck) {
+        const origin = new URL(expected).origin;
+        await expect.poll(()=>app.evaluate(({webContents}, origin)=>
+          webContents.getAllWebContents().find(w=>!w.isDestroyed() &&
+            URL.canParse(w.getURL()) && new URL(w.getURL()).origin === origin
+          )?.session.isSpellCheckerEnabled(), origin)).toBe(false);
+      }
       const isolated = await page.evaluate(()=>({
         node:typeof require, process:typeof process, bridge:typeof window.afterglowDesktop
       }));
