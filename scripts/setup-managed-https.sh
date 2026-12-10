@@ -1,0 +1,190 @@
+#!/usr/bin/env bash
+# Optional managed HTTPS for a fresh Linux VPS. It never edits an existing proxy.
+set -euo pipefail
+
+readonly service_user=lanowatch-svc unit=lanowatch-managed-https.service
+readonly install_dir=/opt/lanowatch-managed state_dir=/var/lib/lanowatch-managed-https
+readonly caddy_version=2.11.9
+readonly caddy_archive_sha=5b8cb7faf8726a2028ad96a66e54e6e81e8f361bc6175e5d22bbd997cc5177fb
+readonly lanowatch_sha=a3dfc45b9b1babc55e78decf13a6cdcabdb6319c35344eb95245ea16f931480a
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+valid_public_ipv4() {
+  [[ $1 =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
+  local a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]}
+  ((a > 0 && a < 224 && b <= 255 && c <= 255 && d <= 255)) || return 1
+  ! ((a == 10 || a == 127 || (a == 100 && b >= 64 && b <= 127) ||
+      (a == 169 && b == 254) || (a == 172 && b >= 16 && b <= 31) ||
+      (a == 192 && b == 168) || (a == 192 && b == 0 && (c == 0 || c == 2)) ||
+      (a == 198 && (b == 18 || b == 19 || (b == 51 && c == 100))) ||
+      (a == 203 && b == 0 && c == 113)))
+}
+
+parse_host() {
+  local entered=${1,,} label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+  host=${entered#https://}
+  host=${host%/}
+  host=${host%:443}
+  is_ip=0
+  if valid_public_ipv4 "$host"; then
+    is_ip=1
+    return
+  fi
+  [[ ${#host} -le 253 && $host =~ ^($label\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
+    die 'Enter your public IPv4 or real domain. No http://, path, credentials, or nonstandard port.'
+  case "$host" in
+    example.com|*.example.com|example.org|*.example.org|example.net|*.example.net|*.example|*.localhost|*.local|*.test|*.invalid)
+      die 'Use your own domain or public IPv4, not a local name or an example.' ;;
+  esac
+}
+
+write_caddyfile() {
+  printf '{\n\tadmin off\n\tskip_install_trust\n\tservers {\n\t\tprotocols h1 h2\n\t}\n'
+  if ((is_ip)); then printf '\tdefault_sni %s\n' "$host"; fi
+  printf '}\n\nhttps://%s {\n' "$host"
+  if ((is_ip)); then
+    printf '\ttls {\n\t\tissuer acme {\n\t\t\tdir https://acme-v02.api.letsencrypt.org/directory\n\t\t\tprofile shortlived\n\t\t}\n\t}\n'
+  fi
+  printf '\treverse_proxy 127.0.0.1:8080\n}\n'
+}
+
+# Read-only config preview, also used to test the emitted Caddyfile.
+if [[ ${1:-} == --print-caddyfile && $# -eq 2 ]]; then
+  parse_host "$2"
+  write_caddyfile
+  exit
+fi
+if [[ ${1:-} == --help && $# -eq 1 ]]; then
+  printf '%s\n' 'Usage: bash scripts/setup-managed-https.sh [--download-only]' \
+    'For a Linux x86-64 systemd VPS without an existing server on TCP 80/443/8080.'
+  exit
+fi
+mode=${1:-start}
+[[ $# -le 1 && ( $mode == --download-only || $mode == start ) ]] || die 'Use --help for setup options.'
+[[ $EUID -eq 0 && $(uname -s) == Linux && $(uname -m) == x86_64 ]] ||
+  die 'Run this helper as root on a Linux x86-64 VPS.'
+for tool in curl sha256sum tar flock; do
+  command -v "$tool" >/dev/null || die "Missing $tool. On Debian/Ubuntu, install: apt install -y curl ca-certificates util-linux"
+done
+umask 022
+[[ ! -L "$install_dir" ]] || die 'Refusing to use a symlinked installation directory.'
+if [[ ! -e "$install_dir" ]]; then
+  [[ $mode == --download-only ]] || die 'Run bash scripts/setup-managed-https.sh --download-only first.'
+  install -d -m 755 "$install_dir"
+fi
+[[ -d "$install_dir" ]] || die 'Installation path is not a directory.'
+[[ $(stat -c '%u:%a' "$install_dir") == 0:755 ]] || die 'Installation directory must be owned by root with mode 0755.'
+exec 9>"$install_dir/.lock"
+flock -n 9 || die 'A Lanowatch managed setup is already running.'
+
+download() { curl --proto '=https' --proto-redir '=https' --retry 2 -fsSL --max-time 120 -o "$2" "$1"; }
+check_hash() { [[ -f $1 && ! -L $1 ]] && printf '%s  %s\n' "$2" "$1" | sha256sum --strict -c --status; }
+caddy_archive="caddy_${caddy_version}_linux_amd64.tar.gz"
+if [[ $mode == --download-only ]]; then
+  temp=$(mktemp -d "$install_dir/.download.XXXXXXXX")
+  trap 'rm -rf -- "$temp"' EXIT
+  if [[ ! -e "$install_dir/lanowatch" && ! -L "$install_dir/lanowatch" ]]; then
+    download https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-server-v0.3.0-linux-amd64.tar.gz "$temp/lanowatch.tar.gz"
+    tar -xOzf "$temp/lanowatch.tar.gz" ./lanowatch > "$temp/lanowatch"
+    check_hash "$temp/lanowatch" "$lanowatch_sha" || die 'The Lanowatch binary did not match its pinned checksum.'
+    install -m 755 "$temp/lanowatch" "$install_dir/lanowatch"
+  fi
+  if [[ ! -e "$install_dir/$caddy_archive" && ! -L "$install_dir/$caddy_archive" ]]; then
+    download "https://github.com/caddyserver/caddy/releases/download/v$caddy_version/$caddy_archive" "$temp/$caddy_archive"
+    check_hash "$temp/$caddy_archive" "$caddy_archive_sha" || die 'The Caddy download did not match its pinned checksum.'
+    install -m 644 "$temp/$caddy_archive" "$install_dir/$caddy_archive"
+  fi
+  check_hash "$install_dir/lanowatch" "$lanowatch_sha" || die 'The installed Lanowatch binary could not be verified.'
+  check_hash "$install_dir/$caddy_archive" "$caddy_archive_sha" || die 'The installed Caddy archive could not be verified.'
+  printf 'Download verified. Start with: bash scripts/setup-managed-https.sh\n'
+  exit
+fi
+
+check_hash "$install_dir/lanowatch" "$lanowatch_sha" &&
+check_hash "$install_dir/$caddy_archive" "$caddy_archive_sha" ||
+  die 'Run bash scripts/setup-managed-https.sh --download-only first. Existing files will not be overwritten.'
+command -v ss >/dev/null || die 'Install iproute2 first: apt install -y iproute2'
+[[ -d /run/systemd/system ]] || die 'Managed HTTPS needs systemd. Use setup-server.sh with your existing HTTPS proxy instead.'
+listeners=$(ss -H -ltn '( sport = :80 or sport = :443 or sport = :8080 )') ||
+  die 'Could not check whether the required ports are free.'
+if systemctl is-active --quiet "$unit" || [[ -n $listeners ]]; then
+  die 'TCP 80, 443, or 8080 is already in use. Nothing was stopped. Use the existing HTTPS proxy instead.'
+fi
+
+read -rp 'Your VPS public IPv4 or real domain (for example 203.0.113.24): ' entered
+parse_host "$entered"
+public_url="https://$host/"
+printf 'Connection URL: %s\n' "$public_url"
+printf '%s\n' '1  Direct: URL only; anyone who can reach it can join.' '2  Shared: separate rooms with invite codes.'
+read -rp 'Room mode [1/2, default 1]: ' option || option=''
+case "$option" in ''|1) room_mode=direct ;; 2) room_mode=shared ;; *) die 'Choose 1 or 2.' ;; esac
+
+if ! getent passwd "$service_user" >/dev/null; then
+  useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin "$service_user"
+fi
+IFS=: read -r _ _ uid _ _ account_home shell < <(getent passwd "$service_user")
+[[ $uid != 0 && $account_home == /nonexistent && $shell == /usr/sbin/nologin ]] ||
+  die "Refusing to use an unrelated account named $service_user."
+
+runtime=$(mktemp -d /run/lanowatch-managed.XXXXXXXX)
+started=0
+observer=''
+cleanup() {
+  if [[ -n $observer ]]; then kill "$observer" 2>/dev/null || true; fi
+  if ((started)); then systemctl stop "$unit" || true; fi
+  rm -rf -- "$runtime"
+}
+trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
+chmod 755 "$runtime"
+tar -xOzf "$install_dir/$caddy_archive" caddy > "$runtime/caddy"
+chmod 755 "$runtime/caddy"
+write_caddyfile > "$runtime/Caddyfile"
+systemd-run --quiet --unit="$unit" --property=Type=exec --property="User=$service_user" \
+  --property="Group=$service_user" --property=AmbientCapabilities=CAP_NET_BIND_SERVICE \
+  --property=CapabilityBoundingSet=CAP_NET_BIND_SERVICE --property=NoNewPrivileges=yes \
+  --property=PrivateTmp=yes --property=ProtectSystem=strict --property=ProtectHome=yes \
+  --property=StateDirectory=lanowatch-managed-https --property=StateDirectoryMode=0700 \
+  --setenv="XDG_DATA_HOME=$state_dir/data" --setenv="XDG_CONFIG_HOME=$state_dir/config" \
+  "$runtime/caddy" run --config "$runtime/Caddyfile" --adapter caddyfile
+started=1
+printf '%s\n' 'Waiting for a trusted HTTPS certificate. The VPS must accept TCP 80 and 443.'
+proxy_config() {
+  curl --noproxy '*' --proto '=https' --connect-to "$host:443:127.0.0.1:443" \
+    --connect-timeout 2 --max-time 3 --max-filesize 32768 -sS "$@" "${public_url}api/config"
+}
+ready=0
+for ((attempt=0; attempt<36; attempt++)); do
+  systemctl is-active --quiet "$unit" || break
+  # The proxy may return 502 until Lanowatch starts; curl must still verify its TLS certificate.
+  if proxy_config -o /dev/null 2>/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 2
+done
+if ((!ready)); then
+  printf '%s\n' 'Could not verify an HTTPS certificate. Lanowatch was not started. Check TCP 80/443, DNS (if using a name), and proxy logs:' >&2
+  printf '  journalctl -u %s -n 35 --no-pager\n' "$unit" >&2
+  exit 1
+fi
+
+printf '%s\n' 'HTTPS certificate verified. Starting Lanowatch. Keep this terminal open; type more for room settings.'
+(
+  for ((attempt=0; attempt<12; attempt++)); do
+    if config=$(proxy_config -f 2>/dev/null) &&
+        [[ $config == *'"roomMode":"'"$room_mode"'"'* && $config == *'"serverURL":"'"$public_url"'"'* ]]; then
+      printf 'Lanowatch verified through HTTPS on this VPS. Test %s from another device before sharing.\n' "$public_url"
+      exit 0
+    fi
+    sleep 1
+  done
+  printf '%s\n' 'Could not verify the Lanowatch response through HTTPS. Check the server output before sharing the URL.' >&2
+) &
+observer=$!
+
+runuser -u "$service_user" -- "$install_dir/lanowatch" --listen 127.0.0.1:8080 \
+  --public-url "$public_url" --secure-cookies --room-mode "$room_mode" --interactive

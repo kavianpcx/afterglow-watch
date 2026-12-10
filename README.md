@@ -38,6 +38,33 @@ Lanowatch was previously named Afterglow Watch. Existing clients can keep the sa
 
 ### Two different homes: both clients connect to the same VPS
 
+On a **fresh Debian/Ubuntu x86-64 VPS with systemd**, you can set up HTTPS automatically. You don't need to buy a domain: enter your VPS's public IPv4. A name of your choice also works if you own the domain and point its DNS A record to this VPS. The helper uses [Let's Encrypt IP certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability) when you enter an IPv4 address.
+
+Allow inbound TCP **80 and 443** in the VPS and provider firewalls. Keep **8080** private. If another proxy (including LANORA's Docker Caddy) already uses ports 80 or 443, use the existing-proxy steps below instead.
+
+**1. Download on the VPS as root:**
+
+```bash
+apt update && apt install -y git curl ca-certificates iproute2 util-linux && git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed" && cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh --download-only
+```
+
+**2. Start from the same VPS terminal:**
+
+```bash
+cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
+```
+
+1. **Address:** type your public IPv4 (digits only) or a real DNS name you control. The helper builds the `https://` URL.
+2. **Mode:** press **1** or Enter for **Direct** (URL only), or **2** for **Shared** (separate rooms with invite codes).
+3. After HTTPS is verified, copy **the address after `CONNECT URL:`** into **Server address** in both clients. Keep the VPS terminal open. Type `more` to see the room-mode settings, or press Ctrl+C to stop the session.
+
+The helper verifies both downloads, runs Lanowatch on loopback and starts a dedicated Caddy service under an unprivileged account. It doesn't edit other proxies, open the firewall, or create DNS records. An HTTPS address is not a password; restrict access separately if only invited friends should reach the server.
+
+![Linux terminal from a temporary public HTTPS test with the hostname redacted. Copy the address on the CONNECT URL line.](docs/screenshots/public-linux-console.webp)
+
+<details>
+<summary>Already have a proxy or using the same VPS as LANORA?</summary>
+
 Use a normal, non-root account on a **Linux x86-64 VPS** with Git and curl. Set up [Caddy](https://caddyserver.com/docs/install) or an existing HTTPS proxy. If you use a domain, point its A record at the VPS. For a public IPv4 address with no domain, use Caddy 2.11+ and a [trusted IP certificate](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability). Allow TCP **80/443**; leave port **8080** private.
 
 <details>
@@ -49,7 +76,7 @@ apt update && apt install -y git curl ca-certificates && adduser --disabled-pass
 
 </details>
 
-**1. Download on the VPS**
+**Download with your existing proxy**
 
 ```bash
 git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch" && cd "$HOME/lanowatch" && bash scripts/setup-server.sh --download-only
@@ -57,7 +84,7 @@ git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch"
 
 Already cloned? Use `cd ~/lanowatch && git pull --ff-only && bash scripts/setup-server.sh --download-only`.
 
-**2. Start the server**
+**Start with your existing proxy**
 
 ```bash
 cd "$HOME/lanowatch" && bash scripts/setup-server.sh
@@ -67,11 +94,9 @@ cd "$HOME/lanowatch" && bash scripts/setup-server.sh
 - **Room mode:** press **Enter** or **1** for **Direct** (no code), or **2** for **Shared** (create a room and give friends its code).
 - When you see **`CONNECT URL:`**, copy the address after it into **Server address** in both clients and select **Connect**. In Shared mode, create or join a room after connecting. Keep the VPS terminal open. To see the mode options again, type `more` in the running server's terminal.
 
-![Linux terminal from a temporary public HTTPS test with the hostname redacted. Copy the address on the CONNECT URL line.](docs/screenshots/public-linux-console.webp)
+Use one proxy with separate hostnames and private routes. The two default setups cannot both bind 80 and 443. See the [Linux server guide](docs/linux-server.md) for private LAN, Caddy and long-running deployment.
 
-If HTTPS isn't ready, the helper prints the Caddy block to apply. It doesn't edit your proxy or firewall. Apply that block and rerun step 2. See the [Linux server guide](docs/linux-server.md) for SSH, private LAN, certificate and proxy troubleshooting, and running in the background.
-
-> Direct has no room code; an HTTPS URL is not a password. Restrict access if only invited friends should reach the server. If LANORA's Docker Caddy already serves this VPS, reuse one HTTPS proxy instead of starting another on 80/443.
+</details>
 
 ## Watch a video from a link
 
