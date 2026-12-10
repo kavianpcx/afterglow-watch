@@ -1,11 +1,16 @@
 # Verification and test limits
 
-The server keeps rooms and chat in memory; a restart clears them. There may be brief playback differences while a guest buffers. See [SECURITY.md](../SECURITY.md).
+Active rooms and chat are kept in memory and clear when the server restarts. Guests can briefly fall behind while buffering. See [SECURITY.md](../SECURITY.md).
 
-## Previous tests
+## Current packages
 
-The [recorded public HTTPS run](https://github.com/kavianpcx/lanowatch/actions/runs/48282093091) used a temporary domain and independent browser sessions with a synthetic clip. The largest sampled drift in that run was 21 ms; this is not a guarantee of playback latency on other networks.
+- [Linux server 0.3.3](https://github.com/kavianpcx/lanowatch/actions/runs/48554042340): the exact release archive passed checksum, installer, HTTPS playback in Direct and Shared, and the update-dialog and Home Screen icon checks.
+- [Windows installer](https://github.com/kavianpcx/lanowatch/actions/runs/48554310107): the existing published EXE installed and opened both modes against the 0.3.3 server source. The published Linux desktop client also opened both modes against the exact 0.3.3 binary in a headless desktop run.
+- [Android preview](https://github.com/kavianpcx/lanowatch/actions/runs/48553731939/job/149177236861): the exact APK installed on an Android 15 emulator and passed playback synchronization, room creation and joining by code with server 0.3.2.
+- [Mac and iOS web](https://github.com/kavianpcx/lanowatch/actions/runs/48552863846/job/149174195497): the published Apple silicon preview ran against server 0.3.2, and iPhone-sized WebKit joined and synchronized MP4 playback. The Mac build isn't notarized. This was not a physical iPhone test.
 
-## Run the checks
+These used synthetic media and isolated clients. They do not measure performance across independent internet providers. See the [earlier temporary public HTTPS test](https://github.com/kavianpcx/lanowatch/actions/runs/48282093091) for separate network evidence.
 
-Run `go test -race ./...` and `go vet ./...`. The [verification workflow](../.github/workflows/verify.yml) covers Linux, Windows and Android. The unchanged macOS preview was tested in the [v0.2.2 verification run](https://github.com/kavianpcx/lanowatch/actions/runs/48181663749). The automated HTTPS test uses distinct simulated routes through Caddy, not separate real Internet providers. The terminal screenshots illustrate what to copy; they don't establish public reachability. To test through an actual Caddy reverse proxy on your own machine, use `CHROMIUM=/path/to/chrome python3 scripts/caddy-e2e.py --server /path/to/lanowatch --caddy /path/to/caddy` after `npm ci`. The test uses an isolated temporary certificate and never exposes a public port. For the media queue scenario, build the test fixture with `go test -c -o /tmp/lanowatch-fixture .` and use `--fixture-server /tmp/lanowatch-fixture --viewers 3` in place of `--server /path/to/lanowatch`. The external source in that scenario is a synthetic fixture; the real link policy is also covered by server tests.
+## Development checks
+
+Run `go test -race ./...` and `go vet ./...`. The browser HTTPS check uses [`scripts/remote-e2e.py`](../scripts/remote-e2e.py) with an isolated proxy and a synthetic clip.
