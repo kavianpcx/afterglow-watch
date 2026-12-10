@@ -9,13 +9,13 @@
 | Device | Download |
 | --- | --- |
 | Windows x64 | [Setup EXE](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/Lanowatch-Setup-v0.2.1-windows-amd64.exe) · Optional desktop shortcut during setup |
-| Linux x86-64 | [Desktop client archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-client-v0.3.0-linux-amd64.tar.gz) · Extract and run `Lanowatch-linux-x64/Lanowatch` |
+| Linux x86-64 | [Desktop client archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/lanowatch-client-v0.3.1-linux-amd64.tar.gz) · Extract and run `Lanowatch-linux-x64/Lanowatch` |
 | Mac with Apple silicon | [Lanowatch.app preview ZIP](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-macos-arm64-preview.zip) · Extract and open the app |
 | Android | [Preview APK](https://github.com/kavianpcx/lanowatch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) · Opens as **Afterglow Watch Preview** |
 | Browser | Open the host's server address directly. No download. |
-| Linux VPS (x86-64) | [Server archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-server-v0.3.0-linux-amd64.tar.gz) · Use the server steps below |
+| Linux VPS (x86-64) | [Server archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/lanowatch-server-v0.3.1-linux-amd64.tar.gz) · Use the server steps below |
 
-[All release files](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.0) · [Server and Linux client SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-SHA256SUMS.txt) · [Windows and Mac SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-DESKTOP-SHA256SUMS.txt)
+[All release files](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.1) · [Server and Linux client SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.1/LANOWATCH-SHA256SUMS.txt) · [Windows and Mac SHA-256](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/LANOWATCH-DESKTOP-SHA256SUMS.txt)
 
 <details>
 <summary>Preview, signing and existing installations</summary>
@@ -60,6 +60,22 @@ cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
 - If your public IP is detected, press **Enter** to accept it. Otherwise, type the public IP shown in your VPS panel.
 - The script shows the HTTPS address, then asks for the mode. Press **1** for **Direct** (no code) or **2** for **Shared** (Create room / Join room). Press Enter to skip **Trusted link hosts** if you only want file uploads.
 - Once the server starts, copy the full URL after **`CONNECT URL:`** into **Server address** in the Lanowatch **client**, then press **Connect**. In Shared mode, enter the room code separately. Keep the VPS terminal open.
+
+<details>
+<summary>Upgrade an existing 0.3.0 server or roll back</summary>
+
+Run the download command above first. It installs 0.3.1 separately and does not overwrite or stop 0.3.0. Wait until everyone leaves, stop the old terminal session with **Ctrl+C**, then run the start command above. Rooms and chat do not transfer when restarting the server.
+
+To return to 0.3.0, stop the new session and run these two commands in Bash:
+
+```bash
+git -C "$HOME/lanowatch-managed" fetch --depth=1 origin tag v0.3.1
+bash <(git -C "$HOME/lanowatch-managed" show v0.3.1:scripts/setup-managed-https.sh)
+```
+
+The helper preserved in the release tag starts the prior 0.3.0 installation. Restarting either version needs the old session to be stopped first.
+
+</details>
 
 To restart, stop the running server with Ctrl+C in its terminal, then use step 2. Restarting clears active rooms and chat. [Advanced setup and troubleshooting](docs/linux-server.md)
 
