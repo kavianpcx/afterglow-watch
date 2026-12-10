@@ -36,87 +36,30 @@ Lanowatch was previously named Afterglow Watch. Existing clients can keep the sa
 
 ## Host on Linux
 
-### Two different homes: both clients connect to the same VPS
+On a Debian/Ubuntu x86-64 VPS, allow TCP **80 and 443**. If Lanowatch is already running, stop it with Ctrl+C in its terminal first. This ends active rooms and chat.
 
-On a fresh **Debian/Ubuntu x86-64 VPS**, allow inbound TCP **80 and 443** in your provider panel and VPS firewall. Leave **8080** private. If another proxy already uses 80 or 443, use the manual instructions below.
-
-**Copy and paste this one command into the VPS terminal as root:**
+**Copy and paste into the VPS terminal as root:**
 
 ```bash
-apt update && apt install -y git curl ca-certificates iproute2 util-linux && git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed" && cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh --download-only && bash scripts/setup-managed-https.sh
+apt update && apt install -y git curl ca-certificates iproute2 util-linux && {
+  if [ -d "$HOME/lanowatch-managed/.git" ]; then
+    git -C "$HOME/lanowatch-managed" fetch origin main &&
+    git -C "$HOME/lanowatch-managed" merge --ff-only FETCH_HEAD
+  else
+    git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed"
+  fi
+} && cd "$HOME/lanowatch-managed" &&
+bash scripts/setup-managed-https.sh --download-only &&
+bash scripts/setup-managed-https.sh
 ```
 
-1. **Address:** press Enter if it shows the right public IP. Otherwise, type the public IPv4 from your VPS panel or a domain you own and have pointed to this VPS. You don't need to buy a domain.
-2. **Mode:** press Enter for **Direct** (URL only), or **2** for **Shared** (room codes).
-3. **Link hosts:** press Enter to skip, or type the hostnames you trust for direct movie and subtitle links, separated by commas. Enter just the names, not full links.
-4. Keep that terminal open. Copy the full **`CONNECT URL:`** into **Server address** in Lanowatch and press **Connect**. In Shared mode, create a room or join with its code.
+1. **Address:** press Enter if it shows your public IP, or type the public IP from your VPS panel.
+2. **Mode:** press **1** for **Direct** (one room, no code), or **2** for **Shared** (create a room or join with a code). Press Enter to skip **Trusted link hosts** unless you want to enable direct media links.
+3. When you see **`CONNECT URL:`**, copy that full address into **Server address** in Lanowatch and press **Connect**. Keep the server terminal open.
 
-`more` shows room settings; Ctrl+C stops the foreground server. Direct doesn't require a password: anyone who can reach the URL can join. Try it from another device before sharing.
+Direct opens the screening room; the first viewer can choose the film. Shared shows **Create room** and **Join room**. Friends use the same URL and enter the room code separately. To check the active mode, type `show` in the server terminal.
 
-**Expected Shared, but the app went straight into a room?** Type `show` in the running server's terminal and check `ROOM MODE:`. In the `more` menu, listing Shared doesn't mean it is active. To switch, everyone must use **Leave room** (the exit icon); just closing the app can leave the room active. Then type `more`, choose `2`, and check that `ROOM MODE: shared` actually printed. Reconnect using the bare server URL, with no room code in the URL. The client should show **Create room** and **Join room**.
-
-<details>
-<summary>Manual setup: download and start separately</summary>
-
-**Download:**
-
-```bash
-apt update && apt install -y git curl ca-certificates iproute2 util-linux && git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed" && cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh --download-only
-```
-
-**Start:** follow prompts 1–4 above.
-
-```bash
-cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
-```
-
-**Already cloned, including the preview branch?** Update the setup files before using Start:
-
-```bash
-cd "$HOME/lanowatch-managed" && git fetch origin main && git merge --ff-only FETCH_HEAD
-```
-
-A running copy keeps its old settings. To apply the new link-host setting, stop it with Ctrl+C in its own terminal, then use Start again. Restarting clears active rooms and chat.
-
-</details>
-
-![Linux terminal from a temporary public HTTPS test with the hostname redacted. Copy the address on the CONNECT URL line.](docs/screenshots/public-linux-console.webp)
-
-<details>
-<summary>Already have a proxy or using the same VPS as LANORA?</summary>
-
-Use a normal, non-root account on a **Linux x86-64 VPS** with Git and curl. Set up [Caddy](https://caddyserver.com/docs/install) or an existing HTTPS proxy. If you use a domain, point its A record at the VPS. For a public IPv4 address with no domain, use Caddy 2.11+ and a [trusted IP certificate](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability). Allow TCP **80/443**; leave port **8080** private.
-
-<details>
-<summary>Only have a root login on a fresh Debian/Ubuntu VPS?</summary>
-
-```bash
-apt update && apt install -y git curl ca-certificates && adduser --disabled-password --gecos "" lanowatch && su - lanowatch
-```
-
-</details>
-
-**Download with your existing proxy**
-
-```bash
-git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch" && cd "$HOME/lanowatch" && bash scripts/setup-server.sh --download-only
-```
-
-Already cloned? Use `cd ~/lanowatch && git pull --ff-only && bash scripts/setup-server.sh --download-only`.
-
-**Start with your existing proxy**
-
-```bash
-cd "$HOME/lanowatch" && bash scripts/setup-server.sh
-```
-
-- **Public HTTPS URL:** enter your full address, such as `https://watch.your-domain.tld` or `https://YOUR_VPS_IP`. Replace the example with your actual address. HTTPS uses port 443 by default.
-- **Room mode:** press **Enter** or **1** for **Direct** (no code), or **2** for **Shared** (create a room and give friends its code).
-- When you see **`CONNECT URL:`**, copy the address after it into **Server address** in both clients and select **Connect**. In Shared mode, create or join a room after connecting. Keep the VPS terminal open. To see the mode options again, type `more` in the running server's terminal.
-
-Use one proxy with separate hostnames and private routes. The two default setups cannot both bind 80 and 443. See the [Linux server guide](docs/linux-server.md) for private LAN, Caddy and long-running deployment.
-
-</details>
+[Advanced setup and troubleshooting](docs/linux-server.md)
 
 ## Use film links and subtitles
 
