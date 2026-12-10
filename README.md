@@ -38,27 +38,39 @@ Lanowatch was previously named Afterglow Watch. Existing clients can keep the sa
 
 ### Two different homes: both clients connect to the same VPS
 
-On a **fresh Debian/Ubuntu x86-64 VPS with systemd**, you can set up HTTPS automatically. You don't need to buy a domain: enter your VPS's public IPv4. A name of your choice also works if you own the domain and point its DNS A record to this VPS. The helper uses [Let's Encrypt IP certificates](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability) when you enter an IPv4 address.
+On a fresh **Debian/Ubuntu x86-64 VPS**, allow inbound TCP **80 and 443** in your provider panel and VPS firewall. Leave **8080** private. If another proxy already uses 80 or 443, use the manual instructions below.
 
-Allow inbound TCP **80 and 443** in the VPS and provider firewalls. Keep **8080** private. If another proxy (including LANORA's Docker Caddy) already uses ports 80 or 443, use the existing-proxy steps below instead.
+**Copy and paste this one command into the VPS terminal as root:**
 
-**1. Download on the VPS as root:**
+```bash
+apt update && apt install -y git curl ca-certificates iproute2 util-linux && git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed" && cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh --download-only && bash scripts/setup-managed-https.sh
+```
+
+1. **Address:** press Enter if it shows the right public IP. Otherwise, type the public IPv4 from your VPS panel or a domain you own and have pointed to this VPS. You don't need to buy a domain.
+2. **Mode:** press Enter for **Direct** (URL only), or **2** for **Shared** (room codes).
+3. **Link hosts:** press Enter to skip, or type the hostnames you trust for direct movie and subtitle links, separated by commas. Enter just the names, not full links.
+4. Keep that terminal open. Copy the full **`CONNECT URL:`** into **Server address** in Lanowatch and press **Connect**. In Shared mode, create a room or join with its code.
+
+`more` shows room settings; Ctrl+C stops the foreground server. Direct doesn't require a password: anyone who can reach the URL can join. Try it from another device before sharing.
+
+<details>
+<summary>Manual setup: download and start separately</summary>
+
+**Download:**
 
 ```bash
 apt update && apt install -y git curl ca-certificates iproute2 util-linux && git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed" && cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh --download-only
 ```
 
-**2. Start from the same VPS terminal:**
+**Start:** follow prompts 1–4 above.
 
 ```bash
 cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
 ```
 
-1. **Address:** type your public IPv4 (digits only) or a real DNS name you control. The helper builds the `https://` URL.
-2. **Mode:** press **1** or Enter for **Direct** (URL only), or **2** for **Shared** (separate rooms with invite codes).
-3. After HTTPS is verified, copy **the address after `CONNECT URL:`** into **Server address** in both clients. Keep the VPS terminal open. Type `more` to see the room-mode settings, or press Ctrl+C to stop the session.
+Already cloned? Run `git -C "$HOME/lanowatch-managed" pull --ff-only` before using the start command. Starting again won't stop a running copy.
 
-The helper verifies both downloads, runs Lanowatch on loopback and starts a dedicated Caddy service under an unprivileged account. It doesn't edit other proxies, open the firewall, or create DNS records. An HTTPS address is not a password; restrict access separately if only invited friends should reach the server.
+</details>
 
 ![Linux terminal from a temporary public HTTPS test with the hostname redacted. Copy the address on the CONNECT URL line.](docs/screenshots/public-linux-console.webp)
 
@@ -98,9 +110,13 @@ Use one proxy with separate hostnames and private routes. The two default setups
 
 </details>
 
-## Watch a video from a link
+## Use film links and subtitles
 
-If the operator has [allowed the source host](docs/linux-server.md#allow-direct-video-links-optional), choose **Add video by link** and paste a direct HTTPS link to the video. The server prepares it for everyone just like an upload. See [playback and subtitles](docs/playback.md) for all options.
+- **Film:** choose a file, or select **Add video by link** and paste a direct HTTPS video link from a trusted host enabled on the server. No login, download page, or redirect. Lanowatch prepares one copy on the server and streams it to the room.
+- **Subtitles:** once a film is ready, open **CC** beside fullscreen. Open an **SRT** or **WebVTT** file and select **Share with room**, or choose **Add subtitle by link** and paste a direct HTTPS link from an enabled host. A file can go with a film link, and a subtitle link can go with a film upload. Other viewers can pick **Room** under CC.
+- **Personal settings:** each viewer can change caption color, size, and timing without affecting anyone else. Burned-in subtitles are part of the picture and can't be changed. If a link option is missing, check **Link hosts** on the server; for older clients, try the host's address in a browser.
+
+See [playback and subtitles](docs/playback.md) and [configuring trusted link hosts](docs/linux-server.md#allow-direct-video-links-optional).
 
 ## More guides
 

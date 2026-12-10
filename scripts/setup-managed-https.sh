@@ -21,6 +21,15 @@ valid_public_ipv4() {
       (a == 203 && b == 0 && c == 113)))
 }
 
+detect_public_ipv4() {
+  # Kernel route lookup only: no packets or requests to an IP discovery site.
+  local route candidate
+  route=$(ip -4 route get 1.1.1.1 2>/dev/null) || return 1
+  candidate=$(awk 'NR == 1 {for (i=1; i<NF; i++) if ($i=="src") {print $(i+1); exit}}' <<< "$route")
+  valid_public_ipv4 "$candidate" || return 1
+  printf '%s\n' "$candidate"
+}
+
 parse_host() {
   local entered=${1,,} label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
   host=${entered#https://}
@@ -49,10 +58,57 @@ write_caddyfile() {
   printf '\treverse_proxy 127.0.0.1:8080\n}\n'
 }
 
+prompt_setup() {
+  local detected entered option label entry
+  local -a entries
+  detected=$(detect_public_ipv4) || detected=''
+  if [[ -n $detected ]]; then
+    read -rp "Public address [$detected; Enter to use it]: " entered || die 'No address entered.'
+    entered=${entered:-$detected}
+  else
+    read -rp 'Public address (IPv4 from your VPS panel, or your domain): ' entered || die 'No address entered.'
+  fi
+  parse_host "$entered"
+  public_url="https://$host/"
+  printf 'Connection URL: %s\n' "$public_url"
+  printf '%s\n' '1  Direct: URL only; anyone who can reach it can join.' '2  Shared: separate rooms with invite codes.'
+  read -rp 'Room mode [1/2, default 1]: ' option || option=''
+  case "$option" in ''|1) room_mode=direct ;; 2) room_mode=shared ;; *) die 'Choose 1 or 2.' ;; esac
+
+  printf '%s\n' 'Optional: allow direct video/subtitle links from exact hostnames you trust.'
+  read -rp 'Trusted link hosts, comma-separated (Enter to skip): ' source_hosts || source_hosts=''
+  if [[ -n $source_hosts ]]; then
+    # Scope only: the server still validates DNS, TLS and every source.
+    source_hosts=${source_hosts,,}
+    if [[ $source_hosts == ,* || $source_hosts == *, || $source_hosts == *,,* ]]; then
+      die 'Enter comma-separated hostnames with no empty entries.'
+    fi
+    IFS=, read -ra entries <<< "$source_hosts"
+    label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+    for entry in "${entries[@]}"; do
+      [[ ${#entry} -le 253 && $entry =~ ^($label\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
+        die 'Enter exact DNS hostnames only, without https://, path, wildcard, or port.'
+      case "$entry" in
+        *.local|*.localhost|*.internal|*.home.arpa|*.onion|*.invalid)
+          die 'Local hostnames are not allowed for link import.' ;;
+      esac
+    done
+  fi
+}
+
 # Read-only config preview, also used to test the emitted Caddyfile.
 if [[ ${1:-} == --print-caddyfile && $# -eq 2 ]]; then
   parse_host "$2"
   write_caddyfile
+  exit
+fi
+if [[ ${1:-} == --print-detected-ip && $# -eq 1 ]]; then
+  detect_public_ipv4 || die 'No public IPv4 was detected; enter it manually.'
+  exit
+fi
+if [[ ${1:-} == --print-plan && $# -eq 1 ]]; then
+  prompt_setup
+  printf 'Address: %s\nMode: %s\nLink hosts: %s\n' "$public_url" "$room_mode" "${source_hosts:-off}"
   exit
 fi
 if [[ ${1:-} == --help && $# -eq 1 ]]; then
@@ -112,13 +168,7 @@ if systemctl is-active --quiet "$unit" || [[ -n $listeners ]]; then
   die 'TCP 80, 443, or 8080 is already in use. Nothing was stopped. Use the existing HTTPS proxy instead.'
 fi
 
-read -rp 'Your VPS public IPv4 or real domain (for example 203.0.113.24): ' entered
-parse_host "$entered"
-public_url="https://$host/"
-printf 'Connection URL: %s\n' "$public_url"
-printf '%s\n' '1  Direct: URL only; anyone who can reach it can join.' '2  Shared: separate rooms with invite codes.'
-read -rp 'Room mode [1/2, default 1]: ' option || option=''
-case "$option" in ''|1) room_mode=direct ;; 2) room_mode=shared ;; *) die 'Choose 1 or 2.' ;; esac
+prompt_setup
 
 if ! getent passwd "$service_user" >/dev/null; then
   useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin "$service_user"
@@ -187,4 +237,4 @@ printf '%s\n' 'HTTPS certificate verified. Starting Lanowatch. Keep this termina
 observer=$!
 
 runuser -u "$service_user" -- "$install_dir/lanowatch" --listen 127.0.0.1:8080 \
-  --public-url "$public_url" --secure-cookies --room-mode "$room_mode" --interactive
+  --public-url "$public_url" --secure-cookies --room-mode "$room_mode" --video-source-hosts "$source_hosts" --interactive
