@@ -1,18 +1,40 @@
 # Linux server setup (Ubuntu/Debian, x86-64)
 
-**Watching from two different homes?** Start with the [main README's VPS and HTTPS steps](../README.md#two-different-homes-both-clients-connect-to-the-same-vps). Both clients enter the same publicly reachable HTTPS address printed by the server, not `localhost`.
+**Watching from two different homes?** Start with the [main README's VPS and HTTPS steps](../README.md#host-on-linux). Both clients enter the same publicly reachable HTTPS address printed by the server, not `localhost`.
 
 You only set up the server on **one** computer. Friends install a client and paste that server's address into it. They do not need a copy of the film or the server binary. Only Shared mode requires a room code.
 
 ## 1. Download and unpack
 
-Download the Linux **server** archive from [v0.3.0 Releases](https://github.com/kavianpcx/lanowatch/releases/tag/v0.3.0). It is distinct from the Linux **client** archive. If an existing systemd service points to the old `afterglow` filename, update its `ExecStart` to the new `lanowatch` binary before restarting. Existing clients can keep the same server URL.
+For the guided VPS install, use the [two commands in the README](../README.md#host-on-linux). These leave the Lanowatch binary, Caddy archive, service account and certificate state on the VPS. If you already have a proxy, or just want a private test, use the appropriate manual path below instead.
 
-Run the [download and checksum commands in the README](../README.md#two-different-homes-both-clients-connect-to-the-same-vps) first. The remaining examples assume you have already extracted the server and run:
+For the manual examples, download the Linux **server** archive and its **Server SHA-256** file from the [release links](../README.md#install). Save both files to the same folder and run:
 
 ```bash
+sha256sum --strict -c LANOWATCH-SHA256SUMS.txt
+mkdir -p "$HOME/lanowatch-server"
+tar -xzf lanowatch-server-v0.3.2-linux-amd64.tar.gz -C "$HOME/lanowatch-server"
 cd "$HOME/lanowatch-server"
+./lanowatch --version
 ```
+
+Continue only if the checksum reports `OK` and the executable reports `0.3.2`. This is the Linux server package, not the Windows or Linux desktop client. If migrating an existing systemd service from the old `afterglow` filename, update its `ExecStart` to point to the extracted `lanowatch`. Clients can keep the same server URL.
+
+### Private SSH test
+
+On the VPS, skip the managed root install. From the extracted folder above, run a temporary server as an ordinary user:
+
+```bash
+./lanowatch --listen 127.0.0.1:18080 --public-url http://127.0.0.1:18080 --interactive
+```
+
+Keep it running. On the computer with the Lanowatch client, open a second terminal and replace `SSH_USER` and `VPS_IP` with your own SSH login and VPS address:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18080:127.0.0.1:18080 SSH_USER@VPS_IP
+```
+
+Paste **`http://127.0.0.1:18080`** into **Server address** and choose **Connect**. Type `more` on the VPS to switch modes after everyone leaves, or restart with `--room-mode shared`. Stop both processes with Ctrl+C when finished. No public Lanowatch port, system service or certificate is needed; this is a private test for a client with SSH access, not an address to send to guests.
 
 ## 2. Optional: try it on the server computer only
 
@@ -24,7 +46,7 @@ sudo apt install ffmpeg
 
 Leave this terminal open. Paste `http://127.0.0.1:8080` into the client **on the same computer**. A friend on a different computer cannot use that address: it always means their own computer. Leave off `--ffmpeg ffmpeg` if you only need browser-compatible MP4/WebM files.
 
-For the public HTTPS path, the [README screenshot](../README.md#two-different-homes-both-clients-connect-to-the-same-vps) shows the correct public URL to enter.
+For remote viewers, copy the real HTTPS URL printed by the [public server setup](../README.md#host-on-linux), not the local example above.
 
 ## 3. Give friends a reachable HTTPS address
 
@@ -67,13 +89,13 @@ Replace the example IP with yours. The server and both clients must be on the sa
 
 1. Install the Windows Setup EXE, extract and run the Linux client, or install the Android preview APK on an authorized device. The browser remains an alternative.
 2. Open **Lanowatch** and paste the printed **Server URL**. Optionally enter a display name. Hit **Connect**. In Direct mode, the native app enters automatically with no code; in Shared mode, it shows **Create room** and **Join room**. The browser asks you to select **Join watch party** in Direct mode.
-3. The first person in the default room is its host. The host can choose or drop the film. Wait for **Ready**, then press Play. If a browser or device blocks autoplay, tap the local play prompt.
+3. In Direct, anyone in the room can choose or drop a film. In Shared, the host or a contributor with media access can do it. Wait for **Video ready**, then press Play. If a browser or device blocks autoplay, tap the local play prompt.
 4. Use **Copy server URL** to share the address of the server you're connected to. The server URL does not include a room code. In Shared, send the separate code as well.
 5. Everyone can pause and seek for the room. Volume and mute are local; use the chat field, emoji menu and player as usual.
 
 ## Choose a room mode
 
-**Direct** is the normal mode. Paste the printed URL in the client and the first viewer becomes the host. Nobody needs a code for that common room.
+**Direct** is the normal mode. Paste the printed URL in the client. Nobody needs a code, and every viewer can add video and room subtitles. Use Direct only for people you trust.
 
 **Shared** is for multiple separate watch parties on one server. Before starting on Linux, you can select it with `--room-mode shared`:
 
@@ -96,7 +118,7 @@ In the native client, paste that URL and click **Connect**. On a shared server:
 1. The host chooses **Create room** and copies the generated room code.
 2. The host gives the friend both the **server URL** and the **room code**.
 3. The friend enters the same server URL in their client, pastes the code, and chooses **Join room**. The code only applies to that server.
-4. Playback, video and chat stay in that room. **Copy server URL** only copies the address; it does not copy the room code.
+4. Playback, video and chat stay in that room. **Copy server URL** copies only the address; **Copy room code** copies the code shown next to it. Guests join as Observers. Under **Who’s here?**, the host can use **⋯** to allow or revoke video and room subtitle access or remove a guest’s current session.
 
 “Shared” is not a public-access setting. People still need network access to the server, and an HTTPS proxy or trusted VPN is recommended. The room code is a secret for that room, not a server account.
 
@@ -110,7 +132,7 @@ Video and subtitle link import are off by default. An operator can add exact hos
 
 Replace the example names with hosts you actually control or trust. Use only the hostnames, not `https://`, a path, wildcard, or port. Restart Lanowatch to apply the setting. The link needs to return the video itself or a UTF-8 SRT/WebVTT file over HTTPS without a redirect, login or browser cookie. Private/local addresses are not supported. The same respective size limits as uploads apply (512 KB for a shared subtitle). The server stores a temporary copy and can use disk space and outbound Internet bandwidth; viewers stream the prepared result from Lanowatch.
 
-Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#two-different-homes-both-clients-connect-to-the-same-vps), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](playback.md#watch-a-video-from-a-link).
+Before inviting friends, connect from a second device using the [printed HTTPS URL](../README.md#host-on-linux), try a small video link from one approved host, and verify Play/Pause on both devices. If uploads work but links don't, confirm the exact host is allowed and try a direct URL without a redirect. See the [player walkthrough](playback.md#watch-a-video-from-a-link).
 
 ## Formats and limits
 
