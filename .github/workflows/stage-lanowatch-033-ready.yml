@@ -1,0 +1,92 @@
+name: Verify release-ready Lanowatch 0.3.3 Linux server
+on:
+  push:
+    branches: [stage/lanowatch-v0.3.3-ready]
+    paths: [.github/workflows/stage-lanowatch-033-ready.yml]
+permissions:
+  contents: read
+jobs:
+  exact-linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e5d376e8aa29ddc701051552f06d559f175550b4
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Check exact source and build the release archive
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "e5d376e8aa29ddc701051552f06d559f175550b4"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libnss3-tools openssl
+          npm ci
+          go vet ./...
+          go test -race ./...
+          bash scripts/test-managed-https.sh
+          node --check web/install.js
+          mkdir stage dist verify
+          CGO_ENABLED=0 go build -mod=readonly -trimpath -buildvcs=false -ldflags='-s -w' -o stage/lanowatch .
+          cp LICENSE README.md stage/
+          tar -czf dist/lanowatch-server-v0.3.3-linux-amd64.tar.gz -C stage .
+          (cd dist && sha256sum lanowatch-server-v0.3.3-linux-amd64.tar.gz > LANOWATCH-SHA256SUMS.txt && sha256sum --strict -c LANOWATCH-SHA256SUMS.txt)
+          tar -xzf dist/lanowatch-server-v0.3.3-linux-amd64.tar.gz -C verify
+          cmp stage/lanowatch verify/lanowatch
+          test "$(verify/lanowatch --version)" = 0.3.3
+          (cd verify && sha256sum lanowatch) | tee dist/verified-binary.sha256
+
+      - name: Verify the two-command installer download against the exact archived binary
+        run: |
+          set -euo pipefail
+          echo '9c61e47882f498fd8dd472fbe18f0bc9b925e299f3ad57024e40e4ed980d27fd  verify/lanowatch' | sha256sum --strict -c -
+          scratch=$(mktemp -d)
+          trap 'rm -rf "$scratch"' EXIT
+          mkdir "$scratch/bin" "$scratch/home"
+          cat >"$scratch/bin/curl" <<'STUB'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          target=
+          url=
+          while [ "$#" -gt 0 ]; do
+            case "$1" in
+              -o|--output) target=$2; shift ;;
+              https://github.com/kavianpcx/lanowatch/releases/download/v0.3.3/*) url=$1 ;;
+            esac
+            shift
+          done
+          test -n "$target"
+          test -n "$url"
+          cp -- "$RELEASE_FIXTURES/$(basename "$url")" "$target"
+          STUB
+          chmod +x "$scratch/bin/curl"
+          HOME="$scratch/home" PATH="$scratch/bin:$PATH" RELEASE_FIXTURES="$PWD/dist" bash scripts/setup-server.sh --download-only
+          cmp verify/lanowatch "$scratch/home/lanowatch-server-0.3.3/lanowatch"
+
+      - name: Test the exact shipped binary over trusted HTTPS in both room modes
+        run: |
+          set -euo pipefail
+          export CHROMIUM="$(command -v google-chrome)"
+          python3 scripts/remote-e2e.py --server "$PWD/verify/lanowatch" --mode both
+      - name: Verify iPhone icon, release check and synchronized playback
+        run: |
+          set -euo pipefail
+          export CHROMIUM="$(command -v google-chrome)"
+          ffmpeg -hide_banner -loglevel error -f lavfi -i testsrc2=size=480x270:rate=15 -t 25 -c:v libvpx-vp9 -b:v 350k -an fixture.webm
+          verify/lanowatch --listen 127.0.0.1:18384 --room-mode direct > app-smoke.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18384/api/config
+          BASE_URL=http://127.0.0.1:18384 DEMO_VIDEO="$PWD/fixture.webm" node scripts/browser-test.cjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: lanowatch-033-tested-linux
+          path: dist/
+          compression-level: 0
+          if-no-files-found: error
