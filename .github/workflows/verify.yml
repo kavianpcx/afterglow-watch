@@ -65,7 +65,7 @@ jobs:
           trap 'kill "$p" "$shared" "$ip_backend" 2>/dev/null || true' EXIT
           curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS -H 'Host: 127.0.0.1:18127' http://127.0.0.1:18126/api/config >/dev/null
           export AG_TEST_IP_BACKEND=http://127.0.0.1:18126 AG_TEST_IP_PORT=18127 AG_TEST_IP_CERT="$tls/cert.pem" AG_TEST_IP_KEY="$tls/key.pem"
-          export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_DESKTOP="$PWD/desktop/out/Lanowatch-linux-x64/Lanowatch"
+          export AG_TEST_NO_SPELLCHECK=1 AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_DESKTOP="$PWD/desktop/out/Lanowatch-linux-x64/Lanowatch"
           cd desktop
           xvfb-run -a bash -c 'openbox >/tmp/afterglow-openbox.log 2>&1 & exec npm run test:native'
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02

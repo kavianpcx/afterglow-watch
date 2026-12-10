@@ -61,6 +61,8 @@ function loadServer(value, name) {
   removeContent();
   const mine = loadEpoch;
   const isolated = session.fromPartition('afterglow-' + randomUUID(), {cache: false});
+  // Avoid Chromium's background dictionary download in private rooms.
+  isolated.setSpellCheckerEnabled(false);
   const permitted = new Set(['clipboard-sanitized-write', 'fullscreen']);
   isolated.setPermissionCheckHandler((_wc, permission, requestingOrigin) =>
     permitted.has(permission) && requestingOrigin === origin);
@@ -70,7 +72,7 @@ function loadServer(value, name) {
   isolated.on('will-download', event=>event.preventDefault());
   remote = new WebContentsView({
     webPreferences:{
-      session:isolated, sandbox:true, contextIsolation:true, nodeIntegration:false,
+      session:isolated, spellcheck:false, sandbox:true, contextIsolation:true, nodeIntegration:false,
       webSecurity:true, allowRunningInsecureContent:false, webviewTag:false,
       navigateOnDragDrop:false, devTools:!app.isPackaged
     }
@@ -157,7 +159,7 @@ function createWindow() {
     height:size ? Math.min(850,Math.max(420,size.height-50)) : 850,
     minWidth:520, minHeight:420, show:false,
     frame:false, thickFrame:true, backgroundColor:'#100c12',
-    webPreferences:{preload:join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,
+    webPreferences:{preload:join(__dirname,'preload.cjs'),spellcheck:false,sandbox:true,contextIsolation:true,
       nodeIntegration:false,webviewTag:false,navigateOnDragDrop:false,devTools:!app.isPackaged}
   });
   status={mode:'entry'};
@@ -184,6 +186,7 @@ function showWindow() {
   window.focus();
 }
 app.whenReady().then(()=>{
+  session.defaultSession.setSpellCheckerEnabled(false);
   // Preserve the system app menu and the standard macOS edit accelerators.
   Menu.setApplicationMenu(mac ? Menu.buildFromTemplate([
     {role:'appMenu'}, {role:'editMenu'}, {role:'windowMenu'}

@@ -30,6 +30,7 @@ async function ipFixture(){
 (async()=>{
   const base = process.env.AG_TEST_SERVER;
   const shared = process.env.AG_TEST_SHARED_SERVER;
+  const checkSpellcheck = process.env.AG_TEST_NO_SPELLCHECK === '1';
   assert.ok(base,'Set AG_TEST_SERVER to the address of a running Lanowatch server.');
   const executablePath = process.env.AG_TEST_DESKTOP ? resolve(process.env.AG_TEST_DESKTOP) : undefined;
   const args = [...(process.env.AG_TEST_HEADLESS_FLAGS ? ['--disable-dev-shm-usage'] : []), ...(executablePath ? [] : ['.'])];
@@ -45,6 +46,7 @@ async function ipFixture(){
       return w.getTitle();
     });
     assert.equal(await root,process.env.AG_EXPECTED_DESKTOP_BRAND || 'Lanowatch');
+    if (checkSpellcheck) assert.equal(await app.evaluate(({session})=>session.defaultSession.isSpellCheckerEnabled()), false);
     if (!process.env.AG_TEST_NO_WM) {
       const byName = name => chrome.getByRole('button',{name,exact:true});
       const winState = () => app.evaluate(({BrowserWindow})=>{
@@ -70,6 +72,7 @@ async function ipFixture(){
       await chrome.getByRole('button',{name:'Connect',exact:true}).click();
       const page = await view;
       await expect.poll(()=>new URL(page.url()).origin).toBe(new URL(expected).origin);
+      if (checkSpellcheck) assert.equal(await app.evaluate(({webContents}, url)=>webContents.getAllWebContents().find(w=>w.getURL()===url).session.isSpellCheckerEnabled(),page.url()),false);
       const isolated = await page.evaluate(()=>({
         node:typeof require, process:typeof process, bridge:typeof window.afterglowDesktop
       }));
@@ -85,7 +88,7 @@ async function ipFixture(){
     await expect(heading(direct)).toBeVisible();
     await expect(direct.locator('#userLabel')).toContainText('Desktop tester');
     await expect(direct.getByRole('button',{name:'Copy server URL'})).toBeVisible();
-    await expect(direct.getByRole('region',{name:'Room invitation'})).toBeHidden();
+    await expect(direct.locator('#roomShare')).toBeHidden();
     await expect(direct.getByRole('textbox',{name:'Room code'})).toBeHidden();
     await expect(direct.getByRole('button',{name:'Create room'})).toBeHidden();
     await changeServer(base);
@@ -119,8 +122,9 @@ async function ipFixture(){
       await invitation.getByRole('button',{name:'Create room',exact:true}).click();
       await expect(heading(invitation)).toBeVisible();
       await expect(invitation.locator('#userLabel')).toContainText('Shared host');
-      await expect(invitation.getByRole('region',{name:'Room invitation'})).toBeVisible();
-      await expect(invitation.locator('#actualRoomCode')).toHaveText(/^[A-Z2-7]{13}$/);
+      await expect(invitation.locator('#roomShare')).toBeVisible();
+      const roomCode = invitation.locator('#actualRoomCode');
+      await expect.poll(()=>roomCode.evaluate(el=>el.value ?? el.textContent)).toMatch(/^[A-Z2-7]{13}$/);
       await expect(invitation.getByRole('button',{name:'Copy room code'})).toBeVisible();
       await expect(invitation.getByRole('button',{name:'Copy server URL'})).toBeVisible();
       await changeServer(shared);
