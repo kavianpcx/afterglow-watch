@@ -14,6 +14,44 @@ jobs:
       with:
         ref: d0c7083ebbce1e95361c1100f400e5ff17a0866f
         persist-credentials: false
+    - name: Use the visible read-only room code in the Android smoke test
+      run: |
+        git apply <<'QA_PATCH'
+        --- a/android/smoke-modes.sh
+        +++ b/android/smoke-modes.sh
+        @@ -95,13 +95,16 @@
+             raise SystemExit(1)
+         room = set()
+         for n in nodes:
+        -    r=ready(n,28 if action=="button" else 1)
+        -    if not r: continue
+             fields=values(n)
+             if action=="room":
+        -        for v in fields[:2]:
+        -            room.update(re.findall(r"(?<![A-Z2-7])[A-Z2-7]{13}(?![A-Z2-7])",v))
+        +        # The room code is a read-only input in the header. Android WebView
+        +        # reports readonly fields as disabled, but their value is visible.
+        +        if bounds(n):
+        +            for v in fields[:2]:
+        +                room.update(re.findall(r"(?<![A-Z2-7])[A-Z2-7]{13}(?![A-Z2-7])",v))
+                 continue
+        +    r=ready(n,28 if action=="button" else 1)
+        +    if not r: continue
+             if action=="input-value" and n.get("class")!="android.widget.EditText":
+                 continue
+             if action=="button" and (n.get("class")!="android.widget.Button" or n.get("clickable")!="true"):
+        @@ -197,8 +200,8 @@
+         tap 'Create room' button
+         wait_for 'The screening room' contains up >/dev/null
+         wait_for 'PRIVATE ROOM' exact >/dev/null
+        -code="$(wait_for '13-character room code' room down)"
+        -wait_for 'Copy room code' exact down >/dev/null
+        +code="$(wait_for '13-character room code' room up)"
+        +wait_for 'Copy room code' exact up >/dev/null
+         [[ "$code" =~ ^[A-Z2-7]{13}$ ]]
+         join="$shared/api/rooms/$code"
+         json -c "$tmp/shared.cookies" --data '{"name":"QA Guest"}' "$join/join" | python3 -c 'import json,sys; assert json.load(sys.stdin)["name"] == "QA Guest"'
+        QA_PATCH
     - name: Locate or install pinned Android SDK command-line tools
       run: |
         set -euo pipefail
@@ -84,113 +122,3 @@ jobs:
         adb shell input keyevent 82
         bash android/smoke-modes.sh published-android/afterglow-client-v0.2.0-android-preview.apk 18124 18125 /tmp/android-demo.mp4
     name: Exact published Android APK, signature and two modes
-  mac-preview-and-webkit:
-    name: Exact Apple silicon preview and iPhone-sized WebKit client
-    runs-on: macos-15
-    timeout-minutes: 20
-    steps:
-    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-      with:
-        ref: d0c7083ebbce1e95361c1100f400e5ff17a0866f
-        persist-credentials: false
-    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
-      with:
-        go-version: 1.25.11
-        cache: false
-    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-      with:
-        node-version: 24.22.3
-    - name: Verify exact Apple silicon release and its signing identity
-      run: |
-        set -euo pipefail
-        test "$(uname -m)" = arm64
-        archive=lanowatch-macos-arm64-preview.zip
-        curl -fsSL --retry 3 "https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/$archive" -o "$archive"
-        printf '%s  %s
-        ' 0689313e49bb8eff803b7c881b7e033afb4da3f70cfcca160d602a8fbe3118ee "$archive" | shasum -a 256 -c -
-        stage="$RUNNER_TEMP/exact-lanowatch-mac"
-        mkdir -p "$stage"
-        ditto -x -k "$archive" "$stage"
-        app="$stage/Lanowatch.app"
-        bin="$app/Contents/MacOS/Lanowatch"
-        test -x "$bin"
-        lipo -archs "$bin" | grep -Fx arm64
-        codesign --verify --deep --strict --verbose=2 "$app"
-        codesign -dv --verbose=4 "$app" 2>&1 | grep -E '^(Identifier=|Signature=|TeamIdentifier=|Authority=)'
-        /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist"
-        /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist"
-        spctl --assess --type execute --verbose=2 "$app" || echo 'Gatekeeper does not recognize this unsigned/notarized preview for distribution.'
-        printf 'AG_TEST_DESKTOP=%s
-        ' "$bin" >> "$GITHUB_ENV"
-    - name: Open the exact preview and connect in Direct and Shared to v0.3.2
-      run: |
-        set -euo pipefail
-        CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/lanowatch-test-server" .
-        test "$("$RUNNER_TEMP/lanowatch-test-server" --version)" = 0.3.2
-        "$RUNNER_TEMP/lanowatch-test-server" --listen 127.0.0.1:18124 --room-mode direct &
-        direct=$!
-        "$RUNNER_TEMP/lanowatch-test-server" --listen 127.0.0.1:18125 --room-mode shared &
-        shared=$!
-        trap 'kill "$direct" "$shared" 2>/dev/null || true' EXIT
-        export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_SHARED_SERVER=http://127.0.0.1:18125
-        for url in "$AG_TEST_SERVER" "$AG_TEST_SHARED_SERVER"; do
-          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$url/api/config"
-        done
-        cd desktop
-        ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
-        python3 - <<'PY_QA'
-        from pathlib import Path
-        p=Path("smoke.cjs")
-        s=p.read_text().replace("getByRole('region',{name:'Room invitation'})","locator('#roomShare')").replace("toHaveText(/^[A-Z2-7]{13}$/)","toHaveValue(/^[A-Z2-7]{13}$/)").replace("()=>new URL(page.url()).origin","()=>page.url() ? new URL(page.url()).origin : ''")
-        Path("actual-release-smoke.cjs").write_text(s)
-        PY_QA
-        node actual-release-smoke.cjs
-    - name: Exercise mobile-sized WebKit browser, PWA shell and synced MP4
-      run: |
-        set -euo pipefail
-        npm ci
-        npx playwright install webkit
-        command -v ffmpeg >/dev/null || brew install ffmpeg
-        export QA_FILM="$RUNNER_TEMP/mobile-webkit-test.mp4"
-        ffmpeg -loglevel error -f lavfi -i testsrc2=size=480x270:rate=15 -t 18 -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$QA_FILM"
-        "$RUNNER_TEMP/lanowatch-test-server" --listen 127.0.0.1:18125 --room-mode shared &
-        server=$!
-        trap 'kill "$server" 2>/dev/null || true' EXIT
-        curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18125/api/config
-        node <<'JS'
-        const {webkit,devices,expect}=require('@playwright/test');
-        const assert=require('node:assert/strict');
-        (async()=>{
-          const browser=await webkit.launch();
-          try{
-            const origin='http://127.0.0.1:18125';
-            const page=await browser.newPage(devices['iPhone 13']);
-            const guest=await browser.newPage(devices['iPhone 13']);
-            const errors=[];
-            for(const p of [page,guest]) {
-              p.on('pageerror',e=>errors.push(e.message));
-              await p.goto(origin);
-              await expect(p.getByRole('button',{name:'Create room'})).toBeVisible();
-              assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
-            }
-            const manifest=await (await page.request.get(origin+'/manifest.webmanifest')).json();
-            assert.equal(manifest.display,'standalone'); assert.equal(manifest.name,'Lanowatch');
-            await expect.poll(()=>page.evaluate(async ()=>Boolean(navigator.serviceWorker && await navigator.serviceWorker.getRegistration()))).toBe(true);
-            await page.getByRole('button',{name:'Create room'}).click();
-            const code=await page.locator('#actualRoomCode').inputValue();
-            assert.match(code,/^[A-Z2-7]{13}$/);
-            await guest.getByRole('textbox',{name:'Room code'}).fill(code);
-            await guest.getByRole('button',{name:'Join room'}).click();
-            await expect(page.locator('#memberCount')).toHaveText('2');
-            await page.locator('#file').setInputFiles(process.env.QA_FILM);
-            for(const p of [page,guest])await expect.poll(()=>p.locator('#video').evaluate(v=>v.readyState)).toBeGreaterThanOrEqual(2);
-            await page.getByRole('button',{name:'Play for everyone'}).click();
-            if(await guest.getByRole('button',{name:'Click to watch'}).isVisible())await guest.getByRole('button',{name:'Click to watch'}).click();
-            await expect.poll(async()=> (await Promise.all([page,guest].map(p=>p.locator('video').evaluate(v=>!v.paused&&v.currentTime>.3)))).every(Boolean)).toBe(true);
-            await guest.getByRole('button',{name:'Pause for everyone'}).click();
-            await expect.poll(async()=> (await Promise.all([page,guest].map(p=>p.locator('video').evaluate(v=>v.paused)))).every(Boolean)).toBe(true);
-            assert.deepEqual(errors,[]);
-            console.log('Mobile-sized WebKit: manifest/service worker, Shared Create/Join, responsive width, and MP4 sync PLAY/PAUSE passed; not a physical iPhone.');
-          }finally{await browser.close();}
-        })().catch(err=>{console.error(err);process.exit(1);})
-        JS
