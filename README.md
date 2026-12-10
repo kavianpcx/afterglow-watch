@@ -68,7 +68,13 @@ apt update && apt install -y git curl ca-certificates iproute2 util-linux && git
 cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
 ```
 
-Already cloned? Run `git -C "$HOME/lanowatch-managed" pull --ff-only` before using the start command. Starting again won't stop a running copy.
+**Already cloned, including the preview branch?** Update the setup files before using Start:
+
+```bash
+cd "$HOME/lanowatch-managed" && git fetch origin main && git merge --ff-only FETCH_HEAD
+```
+
+A running copy keeps its old settings. To apply the new link-host setting, stop it with Ctrl+C in its own terminal, then use Start again. Restarting clears active rooms and chat.
 
 </details>
 
