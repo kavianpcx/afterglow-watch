@@ -172,17 +172,17 @@ func TestTwoViewersPlaybackChatAndRanges(t *testing.T) {
 	}
 
 	call(t, a, ts.URL, "POST", roomPath+"/leave", nil, nil, 200)
-	if g := state(b).Members; len(g) != 1 || !g[0].Host {
-		t.Fatalf("host not transferred: %+v", g)
+	if g := state(b).Members; len(g) != 1 || g[0].Host {
+		t.Fatalf("shared guest was promoted: %+v", g)
 	}
 	call(t, a, ts.URL, "GET", file.URL, map[string]string{"Authorization": "Bearer " + host.Token}, nil, 401)
-	second := decode[movie](t, call(t, b, ts.URL, "PUT", roomPath+"/media", h, video, 201))
-	if second.Version != 2 || state(b).Playback.Position != 0 {
-		t.Fatal("replacement did not reset the media version and position")
+	call(t, b, ts.URL, "PUT", roomPath+"/media", h, video, 202)
+	if current := state(b).Media; current == nil || current.Version != 1 {
+		t.Fatal("a guest replaced the first film without approval")
 	}
-	call(t, b, ts.URL, "GET", file.URL, nil, nil, 404)
+	call(t, b, ts.URL, "GET", file.URL, nil, nil, 200)
 	call(t, b, ts.URL, "POST", roomPath+"/leave", nil, nil, 200)
-	call(t, b, ts.URL, "GET", second.URL, nil, nil, 404)
+	call(t, b, ts.URL, "GET", file.URL, nil, nil, 404)
 	if files, err := os.ReadDir(s.tmp); err != nil || len(files) != 0 {
 		t.Fatal("temporary files were not cleaned on last leave")
 	}
@@ -353,7 +353,7 @@ func TestUploadCannotCommitAfterHostLeaves(t *testing.T) {
 		t.Fatal("upload did not terminate")
 	}
 	state := decode[testState](t, call(t, b, ts.URL, "GET", p+"/state", nil, nil, 200))
-	if len(state.Members) != 1 || !state.Members[0].Host || state.Media != nil {
+	if len(state.Members) != 1 || state.Members[0].Host || state.Media != nil {
 		t.Fatal("old host upload changed the new room state")
 	}
 	s.mu.Lock()

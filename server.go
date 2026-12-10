@@ -600,7 +600,7 @@ func (s *watchServer) change(w http.ResponseWriter, r *http.Request, code, actio
 		}
 		if len(rm.order) == 0 {
 			s.closeRoomLocked(code, rm)
-		} else if m.Host {
+		} else if isDirect && m.Host {
 			rm.members[rm.order[0]].Host = true
 		}
 	}

@@ -192,3 +192,55 @@ func TestDirectViewerMayUploadFirstVideo(t *testing.T) {
 		})
 	}
 }
+
+func TestDirectRejoinKeepsFirstUploadAccess(t *testing.T) {
+	s := newServer(t.TempDir(), 1024, false)
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	first, other := client(t), client(t)
+	d := directTest(t, first, ts.URL, "First", 201)
+	directTest(t, other, ts.URL, "Other", 200)
+	path := "/api/rooms/" + d.Code
+	for range 3 {
+		call(t, first, ts.URL, "POST", path+"/leave", nil, nil, 200)
+		rejoined := directTest(t, first, ts.URL, "First", 200)
+		if rejoined.Code != d.Code || rejoined.Host {
+			t.Fatal("expected to rejoin the existing Direct room as a non-host")
+		}
+		state := decode[struct{ MediaPermissions mediaPermissions }](t, call(t, first, ts.URL, "GET", path+"/state", nil, nil, 200))
+		if !state.MediaPermissions.Offer {
+			t.Fatal("Direct viewer lost permission to add a video after rejoining")
+		}
+	}
+	payload := []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2")
+	hdr := map[string]string{"Content-Type": "video/mp4"}
+	call(t, first, ts.URL, "PUT", path+"/media", hdr, payload, 201)
+	call(t, other, ts.URL, "PUT", path+"/media", hdr, payload, 202)
+}
+
+func TestSharedDoesNotAssignHostToGuestsWhenCreatorLeaves(t *testing.T) {
+	s := newServer(t.TempDir(), 1024, false)
+	if err := s.switchMode(modeShared); err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(s)
+	defer ts.Close()
+	creator, guest := client(t), client(t)
+	room := admit(t, creator, ts.URL, "", "Creator")
+	joined := admit(t, guest, ts.URL, room.Code, "Guest")
+	if !room.Host || joined.Host {
+		t.Fatal("only the creator should become Host")
+	}
+	path := "/api/rooms/" + room.Code
+	call(t, creator, ts.URL, "POST", path+"/leave", nil, nil, 200)
+	state := decode[testState](t, call(t, guest, ts.URL, "GET", path+"/state", nil, nil, 200))
+	if len(state.Members) != 1 || state.Members[0].Host {
+		t.Fatal("the guest was promoted when the Shared creator left")
+	}
+	// A display name is not an identity credential.
+	if admit(t, creator, ts.URL, room.Code, "Creator").Host {
+		t.Fatal("joining by name and code must not grant the Host role")
+	}
+	payload := []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2")
+	call(t, guest, ts.URL, "PUT", path+"/media", map[string]string{"Content-Type": "video/mp4"}, payload, 403)
+}

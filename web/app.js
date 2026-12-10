@@ -236,7 +236,8 @@ function paintMediaTools(state){
   $('formatPanel').hidden=!offer;
   if(!media){
     setText($('emptyTitle'),offer?'Bring a film to the room':'Nothing on screen yet');
-    setText($('emptyText'),offer?'Drop a video here or choose a supported file.':'The host will add a video when they’re ready.');
+    const hostLeft=!!state&&!session?.defaultRoom&&!state.members?.some(member=>member.host);
+    setText($('emptyText'),offer?'Drop a video here or choose a supported file.':hostLeft?'The host left. Create a new room to add the first film.':'The host will add a video when they’re ready.');
   }
   $('pickHero').hidden=!offer||!!media;
   $('pickHero').disabled=blocked;
