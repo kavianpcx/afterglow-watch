@@ -53,6 +53,8 @@ apt update && apt install -y git curl ca-certificates iproute2 util-linux && git
 
 `more` shows room settings; Ctrl+C stops the foreground server. Direct doesn't require a password: anyone who can reach the URL can join. Try it from another device before sharing.
 
+**Expected Shared, but the app went straight into a room?** Type `show` in the running server's terminal and check `ROOM MODE:`. In the `more` menu, listing Shared doesn't mean it is active. To switch, everyone must use **Leave room** (the exit icon); just closing the app can leave the room active. Then type `more`, choose `2`, and check that `ROOM MODE: shared` actually printed. Reconnect using the bare server URL, with no room code in the URL. The client should show **Create room** and **Join room**.
+
 <details>
 <summary>Manual setup: download and start separately</summary>
 
