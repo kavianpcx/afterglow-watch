@@ -1,0 +1,79 @@
+name: Verify released Lanowatch Windows client with server 0.3.3
+on:
+  push:
+    branches: ['qa/lanowatch-033-windows']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-windows:
+    name: Exact released Windows setup, Direct and Shared
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: e5d376e8aa29ddc701051552f06d559f175550b4
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+        with:
+          go-version: '1.25.11'
+          cache: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24.22.3'
+      - name: Download and verify the README's exact Windows installer
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup='Lanowatch-Setup-v0.2.1-windows-amd64.exe'
+          $origin='https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/'
+          curl.exe --fail --location --silent --show-error --retry 2 --max-time 180 "${origin}${setup}" -o $setup
+          if ($LASTEXITCODE -ne 0) { throw 'Windows release download failed' }
+          curl.exe --fail --location --silent --show-error --retry 2 --max-time 60 "${origin}LANOWATCH-DESKTOP-SHA256SUMS.txt" -o sums.txt
+          if ($LASTEXITCODE -ne 0) { throw 'Windows checksum download failed' }
+          $pinned='d6836a2522c0235956c0a73df57b7e3c2fe252ca773d6ea65a8b0e1801d0247e'
+          $line=Get-Content sums.txt | Where-Object { $_ -eq "$pinned  $setup" }
+          if (!$line -or (Get-FileHash $setup -Algorithm SHA256).Hash -ne $pinned) { throw 'Windows SHA-256 wrong' }
+          .\installer\test-shortcuts.ps1 -Setup (Resolve-Path $setup).Path
+      - name: Check both modes in the installed Windows client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference='Stop'
+          # Same source revision as the Linux release; this test uses a native
+          # Windows server process. The published Linux archive runs separately.
+          $env:CGO_ENABLED='0'
+          go build -trimpath -buildvcs=false -o lanowatch-test-server.exe .
+          if ($LASTEXITCODE -ne 0) { throw 'Server build failed' }
+          if ((.\lanowatch-test-server.exe --version) -ne '0.3.3') { throw 'Wrong server source' }
+          $direct=Start-Process .\lanowatch-test-server.exe -ArgumentList '--listen','127.0.0.1:18124','--room-mode','direct' -PassThru
+          $shared=Start-Process .\lanowatch-test-server.exe -ArgumentList '--listen','127.0.0.1:18125','--room-mode','shared' -PassThru
+          try {
+            $env:AG_TEST_DESKTOP="$env:LOCALAPPDATA\Programs\Afterglow Watch\client\Afterglow.exe"
+            $env:AG_TEST_SERVER='http://127.0.0.1:18124'
+            $env:AG_TEST_SHARED_SERVER='http://127.0.0.1:18125'
+            if (!(Test-Path $env:AG_TEST_DESKTOP)) { throw 'Installed Windows client missing' }
+            foreach ($url in @($env:AG_TEST_SERVER,$env:AG_TEST_SHARED_SERVER)) {
+              $cfg=$null
+              for($i=0; $i -lt 12 -and $null -eq $cfg; $i++){
+                try { $cfg=Invoke-RestMethod -TimeoutSec 3 "$url/api/config" } catch { Start-Sleep -Milliseconds 400 }
+              }
+              if (!$cfg -or $cfg.version -ne '0.3.3') { throw "Server failed at $url" }
+            }
+            Push-Location desktop
+            try {
+              $env:ELECTRON_SKIP_BINARY_DOWNLOAD='1'
+              npm ci
+              if ($LASTEXITCODE -ne 0) { throw 'npm ci failed' }
+              # Only temporary test locators: the shipped read-only textbox
+              # replaced the old region/text markup, and navigation is async.
+              $test=Get-Content smoke.cjs -Raw
+              $test=$test.Replace("getByRole('region',{name:'Room invitation'})","locator('#roomShare')").Replace('toHaveText(/^[A-Z2-7]{13}$/)','toHaveValue(/^[A-Z2-7]{13}$/)').Replace('()=>new URL(page.url()).origin',"()=>page.url() ? new URL(page.url()).origin : ''")
+              Set-Content actual-release-smoke.cjs $test
+              node actual-release-smoke.cjs
+              if ($LASTEXITCODE -ne 0) { throw 'Installed Windows client failed smoke' }
+            } finally { Pop-Location }
+          } finally {
+            if (!$direct.HasExited) { Stop-Process -Id $direct.Id }
+            if (!$shared.HasExited) { Stop-Process -Id $shared.Id }
+          }
