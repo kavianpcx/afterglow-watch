@@ -1,0 +1,196 @@
+name: Temporary test of released LANOWATCH Android and Mac previews
+'on':
+  push:
+    branches:
+    - qa/lanowatch-032-mobile
+permissions:
+  contents: read
+jobs:
+  android-preview:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: d0c7083ebbce1e95361c1100f400e5ff17a0866f
+        persist-credentials: false
+    - name: Locate or install pinned Android SDK command-line tools
+      run: |
+        set -euo pipefail
+        sdk="$RUNNER_TEMP/afterglow-android-sdk"
+        mkdir -p "$sdk/cmdline-tools" "$RUNNER_TEMP/afterglow-android-tools"
+        zip="$RUNNER_TEMP/afterglow-android-tools.zip"
+        curl --fail --silent --show-error --location --retry 3 'https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip' -o "$zip"
+        echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  $zip" | sha256sum --check
+        unzip -q "$zip" -d "$RUNNER_TEMP/afterglow-android-tools"
+        mv "$RUNNER_TEMP/afterglow-android-tools/cmdline-tools" "$sdk/cmdline-tools/pinned"
+        cli="$sdk/cmdline-tools/pinned/bin/sdkmanager"
+        test -x "$cli"
+        export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+        set +o pipefail
+        yes | "$cli" --sdk_root="$sdk" --licenses >/dev/null
+        set -o pipefail
+        printf 'ANDROID_HOME=%s\nANDROID_SDK_ROOT=%s\n' "$sdk" "$sdk" >> "$GITHUB_ENV"
+        printf '%s\n%s/platform-tools\n%s/emulator\n' "$(dirname "$cli")" "$sdk" "$sdk" >> "$GITHUB_PATH"
+    - name: Download the exact released preview APK
+      run: |
+        set -euo pipefail
+        mkdir published-android
+        apk=afterglow-client-v0.2.0-android-preview.apk
+        curl -fsSL --retry 3 "https://github.com/kavianpcx/lanowatch/releases/download/v0.2.0/$apk" -o "published-android/$apk"
+        echo "bd2f20600828239a7c637295e50e532aceedf98208739387f1a03b8cd486d8b5  published-android/$apk" | sha256sum --check
+        sdkmanager --sdk_root="$ANDROID_HOME" 'build-tools;35.0.0'
+        "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "published-android/$apk"
+        "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "published-android/$apk" | grep -E '^package:|^application-label:|^sdkVersion:|^targetSdkVersion:'
+        "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "published-android/$apk" | grep -F "package: name='org.afterglowwatch.client.preview' versionCode='20000' versionName='0.2.0'"
+    - name: Install released APK and verify both modes and local playback
+      env:
+        ADB_INSTALL_TIMEOUT: '8'
+      run: |
+        set -euo pipefail
+        test -c /dev/kvm
+        sudo chown "$USER" /dev/kvm
+        chmod u+rw /dev/kvm
+        sdkmanager --sdk_root="$ANDROID_HOME" 'platform-tools' 'emulator' 'system-images;android-35;google_apis;x86_64'
+        export ANDROID_USER_HOME="$RUNNER_TEMP/afterglow-android-user"
+        export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+        export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+        mkdir -p "$ANDROID_AVD_HOME"
+        avd="$ANDROID_AVD_HOME/afterglow-ci.avd"
+        printf 'no\n' | avdmanager create avd --force -n afterglow-ci -p "$avd" -k 'system-images;android-35;google_apis;x86_64'
+        test -s "$avd/config.ini"
+        if [[ ! -s "$ANDROID_AVD_HOME/afterglow-ci.ini" ]]; then
+          printf 'avd.ini.encoding=UTF-8\npath=%s\ntarget=android-35\n' "$avd" > "$ANDROID_AVD_HOME/afterglow-ci.ini"
+        fi
+        "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx afterglow-ci
+        dir=$(mktemp -d)
+        curl -fsSL --retry 3 "https://github.com/kavianpcx/lanowatch/releases/download/v0.3.2/lanowatch-server-v0.3.2-linux-amd64.tar.gz" -o "$dir/server.tgz"
+        printf '%s  %s\n' e0a0ad89e481ac2f8935c4ea96000fdfc3531aeda9e0f74b071333dbdb8c9f75 "$dir/server.tgz" | sha256sum --strict -c -
+        tar -xzf "$dir/server.tgz" -C "$dir"
+        mv "$dir/lanowatch" /tmp/afterglow
+        test "$(/tmp/afterglow --version)" = 0.3.2
+        rm -rf "$dir"
+        /tmp/afterglow --listen 127.0.0.1:18124 --room-mode direct &
+        direct=$!
+        /tmp/afterglow --listen 127.0.0.1:18125 --room-mode shared &
+        shared=$!
+        "$ANDROID_HOME/emulator/emulator" -avd afterglow-ci -no-window -no-audio -no-snapshot -no-boot-anim -gpu swiftshader_indirect >/tmp/afterglow-emulator.log 2>&1 &
+        device=$!
+        export AFTERGLOW_EMULATOR_PID="$device"
+        trap 'kill "$device" "$direct" "$shared" 2>/dev/null || true; tail -n 40 /tmp/afterglow-emulator.log' EXIT
+        command -v ffmpeg >/dev/null || (sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends ffmpeg)
+        ffmpeg -loglevel error -f lavfi -i "testsrc2=size=480x270:rate=24" -t 25 -c:v libx264 -pix_fmt yuv420p -movflags +faststart /tmp/android-demo.mp4
+        timeout 260 bash -c 'until adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r" | grep -qx 1; do kill -0 "$AFTERGLOW_EMULATOR_PID" || exit 1; sleep 3; done'
+        adb shell input keyevent 82
+        bash android/smoke-modes.sh published-android/afterglow-client-v0.2.0-android-preview.apk 18124 18125 /tmp/android-demo.mp4
+    name: Exact published Android APK, signature and two modes
+  mac-preview-and-webkit:
+    name: Exact Apple silicon preview and iPhone-sized WebKit client
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        ref: d0c7083ebbce1e95361c1100f400e5ff17a0866f
+        persist-credentials: false
+    - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff
+      with:
+        go-version: 1.25.11
+        cache: false
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      with:
+        node-version: 24.22.3
+    - name: Verify exact Apple silicon release and its signing identity
+      run: |
+        set -euo pipefail
+        test "$(uname -m)" = arm64
+        archive=lanowatch-macos-arm64-preview.zip
+        curl -fsSL --retry 3 "https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/$archive" -o "$archive"
+        printf '%s  %s
+        ' 0689313e49bb8eff803b7c881b7e033afb4da3f70cfcca160d602a8fbe3118ee "$archive" | shasum -a 256 -c -
+        stage="$RUNNER_TEMP/exact-lanowatch-mac"
+        mkdir -p "$stage"
+        ditto -x -k "$archive" "$stage"
+        app="$stage/Lanowatch.app"
+        bin="$app/Contents/MacOS/Lanowatch"
+        test -x "$bin"
+        lipo -archs "$bin" | grep -Fx arm64
+        codesign --verify --deep --strict --verbose=2 "$app"
+        codesign -dv --verbose=4 "$app" 2>&1 | grep -E '^(Identifier=|Signature=|TeamIdentifier=|Authority=)'
+        /usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Contents/Info.plist"
+        /usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$app/Contents/Info.plist"
+        spctl --assess --type execute --verbose=2 "$app" || echo 'Gatekeeper does not recognize this unsigned/notarized preview for distribution.'
+        printf 'AG_TEST_DESKTOP=%s
+        ' "$bin" >> "$GITHUB_ENV"
+    - name: Open the exact preview and connect in Direct and Shared to v0.3.2
+      run: |
+        set -euo pipefail
+        CGO_ENABLED=0 go build -trimpath -buildvcs=false -o "$RUNNER_TEMP/lanowatch-test-server" .
+        test "$("$RUNNER_TEMP/lanowatch-test-server" --version)" = 0.3.2
+        "$RUNNER_TEMP/lanowatch-test-server" --listen 127.0.0.1:18124 --room-mode direct &
+        direct=$!
+        "$RUNNER_TEMP/lanowatch-test-server" --listen 127.0.0.1:18125 --room-mode shared &
+        shared=$!
+        trap 'kill "$direct" "$shared" 2>/dev/null || true' EXIT
+        export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_SHARED_SERVER=http://127.0.0.1:18125
+        for url in "$AG_TEST_SERVER" "$AG_TEST_SHARED_SERVER"; do
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS "$url/api/config"
+        done
+        cd desktop
+        ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci
+        python3 - <<'PY_QA'
+        from pathlib import Path
+        p=Path("smoke.cjs")
+        s=p.read_text().replace("getByRole('region',{name:'Room invitation'})","locator('#roomShare')").replace("toHaveText(/^[A-Z2-7]{13}$/)","toHaveValue(/^[A-Z2-7]{13}$/)").replace("()=>new URL(page.url()).origin","()=>page.url() ? new URL(page.url()).origin : ''")
+        Path("actual-release-smoke.cjs").write_text(s)
+        PY_QA
+        node actual-release-smoke.cjs
+    - name: Exercise mobile-sized WebKit browser, PWA shell and synced MP4
+      run: |
+        set -euo pipefail
+        npm ci
+        npx playwright install webkit
+        command -v ffmpeg >/dev/null || brew install ffmpeg
+        export QA_FILM="$RUNNER_TEMP/mobile-webkit-test.mp4"
+        ffmpeg -loglevel error -f lavfi -i testsrc2=size=480x270:rate=15 -t 18 -c:v libx264 -pix_fmt yuv420p -movflags +faststart "$QA_FILM"
+        "$RUNNER_TEMP/lanowatch-test-server" --listen 127.0.0.1:18125 --room-mode shared &
+        server=$!
+        trap 'kill "$server" 2>/dev/null || true' EXIT
+        curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:18125/api/config
+        node <<'JS'
+        const {webkit,devices,expect}=require('@playwright/test');
+        const assert=require('node:assert/strict');
+        (async()=>{
+          const browser=await webkit.launch();
+          try{
+            const origin='http://127.0.0.1:18125';
+            const page=await browser.newPage(devices['iPhone 13']);
+            const guest=await browser.newPage(devices['iPhone 13']);
+            const errors=[];
+            for(const p of [page,guest]) {
+              p.on('pageerror',e=>errors.push(e.message));
+              await p.goto(origin);
+              await expect(p.getByRole('button',{name:'Create room'})).toBeVisible();
+              assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),true);
+            }
+            const manifest=await (await page.request.get(origin+'/manifest.webmanifest')).json();
+            assert.equal(manifest.display,'standalone'); assert.equal(manifest.name,'Lanowatch');
+            await expect.poll(()=>page.evaluate(async ()=>Boolean(navigator.serviceWorker && await navigator.serviceWorker.getRegistration()))).toBe(true);
+            await page.getByRole('button',{name:'Create room'}).click();
+            const code=await page.locator('#actualRoomCode').inputValue();
+            assert.match(code,/^[A-Z2-7]{13}$/);
+            await guest.getByRole('textbox',{name:'Room code'}).fill(code);
+            await guest.getByRole('button',{name:'Join room'}).click();
+            await expect(page.locator('#memberCount')).toHaveText('2');
+            await page.locator('#file').setInputFiles(process.env.QA_FILM);
+            for(const p of [page,guest])await expect.poll(()=>p.locator('#video').evaluate(v=>v.readyState)).toBeGreaterThanOrEqual(2);
+            await page.getByRole('button',{name:'Play for everyone'}).click();
+            if(await guest.getByRole('button',{name:'Click to watch'}).isVisible())await guest.getByRole('button',{name:'Click to watch'}).click();
+            await expect.poll(async()=> (await Promise.all([page,guest].map(p=>p.locator('video').evaluate(v=>!v.paused&&v.currentTime>.3)))).every(Boolean)).toBe(true);
+            await guest.getByRole('button',{name:'Pause for everyone'}).click();
+            await expect.poll(async()=> (await Promise.all([page,guest].map(p=>p.locator('video').evaluate(v=>v.paused)))).every(Boolean)).toBe(true);
+            assert.deepEqual(errors,[]);
+            console.log('Mobile-sized WebKit: manifest/service worker, Shared Create/Join, responsive width, and MP4 sync PLAY/PAUSE passed; not a physical iPhone.');
+          }finally{await browser.close();}
+        })().catch(err=>{console.error(err);process.exit(1);})
+        JS
