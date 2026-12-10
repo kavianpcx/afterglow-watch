@@ -36,9 +36,9 @@ Lanowatch was previously named Afterglow Watch. Existing clients can keep the sa
 
 ## Host on Linux
 
-On a Debian/Ubuntu x86-64 VPS, allow TCP **80 and 443**. If Lanowatch is already running, stop it with Ctrl+C in its terminal first. This ends active rooms and chat.
+On a Debian/Ubuntu x86-64 VPS, allow TCP **80 and 443**. Run these commands in the VPS terminal as root.
 
-**Copy and paste into the VPS terminal as root:**
+**1. Download once. This does not start the server.**
 
 ```bash
 apt update && apt install -y git curl ca-certificates iproute2 util-linux && {
@@ -48,18 +48,20 @@ apt update && apt install -y git curl ca-certificates iproute2 util-linux && {
   else
     git clone --depth=1 https://github.com/kavianpcx/lanowatch.git "$HOME/lanowatch-managed"
   fi
-} && cd "$HOME/lanowatch-managed" &&
-bash scripts/setup-managed-https.sh --download-only &&
-bash scripts/setup-managed-https.sh
+} && cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh --download-only
 ```
 
-1. **Address:** press Enter if it shows your public IP, or type the public IP from your VPS panel.
-2. **Mode:** press **1** for **Direct** (one room, no code), or **2** for **Shared** (create a room or join with a code). Press Enter to skip **Trusted link hosts** unless you want to enable direct media links.
-3. When you see **`CONNECT URL:`**, copy that full address into **Server address** in Lanowatch and press **Connect**. Keep the server terminal open.
+**2. Start the server. Use only this command after downloading.**
 
-Direct opens the screening room; the first viewer can choose the film. Shared shows **Create room** and **Join room**. Friends use the same URL and enter the room code separately. To check the active mode, type `show` in the server terminal.
+```bash
+cd "$HOME/lanowatch-managed" && bash scripts/setup-managed-https.sh
+```
 
-[Advanced setup and troubleshooting](docs/linux-server.md)
+- If your public IP is detected, press **Enter** to accept it. Otherwise, type the public IP shown in your VPS panel.
+- The script shows the HTTPS address, then asks for the mode. Press **1** for **Direct** (no code) or **2** for **Shared** (Create room / Join room). Press Enter to skip **Trusted link hosts** if you only want file uploads.
+- Once the server starts, copy the full URL after **`CONNECT URL:`** into **Server address** in the Lanowatch **client**, then press **Connect**. In Shared mode, enter the room code separately. Keep the VPS terminal open.
+
+To restart, stop the running server with Ctrl+C in its terminal, then use step 2. Restarting clears active rooms and chat. [Advanced setup and troubleshooting](docs/linux-server.md)
 
 ## Use film links and subtitles
 
