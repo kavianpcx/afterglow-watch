@@ -234,6 +234,10 @@ function paintMediaTools(state){
   }
   const offer=canOfferVideo(state), blocked=!!p||!!upload;
   $('formatPanel').hidden=!offer;
+  if(!media){
+    setText($('emptyTitle'),offer?'Bring a film to the room':'Nothing on screen yet');
+    setText($('emptyText'),offer?'Drop a video here or choose a supported file.':'The host will add a video when they’re ready.');
+  }
   $('pickHero').hidden=!offer||!!media;
   $('pickHero').disabled=blocked;
   $('pick').hidden=!offer||!media;$('pick').disabled=blocked;

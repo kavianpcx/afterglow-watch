@@ -35,7 +35,7 @@ async function postChat(page, text){
     await guest.getByRole('button',{name:'Join watch party'}).click();
     await expect(guest.locator('#userLabel')).toHaveText('Jamie');
     await expect(host.locator('#memberCount')).toHaveText('2');
-    await expect(guest.getByRole('button',{name:'Choose video'})).toBeHidden();
+    await expect(guest.getByRole('button',{name:'Choose video'})).toBeVisible();
     await host.locator('#file').setInputFiles({name:'invalid.txt',mimeType:'text/plain',buffer:Buffer.from('bad')});
     await expect(host.locator('#roomNotice')).toContainText(/choose|support|video|file|accepts/i);
     const buff=await fs.readFile(fixture);

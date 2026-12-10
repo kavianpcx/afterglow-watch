@@ -159,3 +159,36 @@ func TestDirectRejectsManualAdmissionAndKeepsActivePlayback(t *testing.T) {
 	}
 	call(t, outsider, ts.URL, "POST", q+"/join", jsonHeaders(ts.URL), []byte(`{"name":"Old Shared code"}`), 404)
 }
+
+func TestDirectViewerMayUploadFirstVideo(t *testing.T) {
+	payload := []byte("\x00\x00\x00\x18ftypisom\x00\x00\x02\x00isomiso2")
+	for _, mode := range []roomMode{modeDirect, modeShared} {
+		t.Run(string(mode), func(t *testing.T) {
+			s := newServer(t.TempDir(), 1024, false)
+			if err := s.switchMode(mode); err != nil {
+				t.Fatal(err)
+			}
+			ts := httptest.NewServer(s)
+			defer ts.Close()
+			host, guest := client(t), client(t)
+			var room identity
+			if mode == modeDirect {
+				room = directTest(t, host, ts.URL, "Host", 201)
+				directTest(t, guest, ts.URL, "Viewer", 200)
+			} else {
+				room = admit(t, host, ts.URL, "", "Host")
+				admit(t, guest, ts.URL, room.Code, "Viewer")
+			}
+			route := "/api/rooms/" + room.Code
+			hdr := map[string]string{"Content-Type": "video/mp4"}
+			if mode == modeDirect {
+				video := decode[movie](t, call(t, guest, ts.URL, "PUT", route+"/media", hdr, payload, 201))
+				call(t, host, ts.URL, "GET", video.URL, nil, nil, 200)
+				call(t, host, ts.URL, "PUT", route+"/media", hdr, payload, 202)
+			} else {
+				call(t, guest, ts.URL, "PUT", route+"/media", hdr, payload, 403)
+				call(t, host, ts.URL, "PUT", route+"/media", hdr, payload, 201)
+			}
+		})
+	}
+}

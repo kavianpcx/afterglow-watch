@@ -37,6 +37,12 @@ type mediaPermissions struct {
 	Links  bool `json:"links"`
 }
 
+// A joined viewer may start a Direct room. In Shared rooms the host
+// supplies the first film; later suggestions still require approval.
+func (s *watchServer) mayOffer(code string, rm *room, m *member) bool {
+	return code == s.defaultCode || m.Host || rm.media != nil
+}
+
 // If the original sharer left, the current host can manage the active video.
 func mayReplace(rm *room, m *member) bool {
 	if rm.media == nil {
@@ -262,7 +268,7 @@ func (s *watchServer) ingest(w http.ResponseWriter, r *http.Request, code string
 		enterError(w, n)
 		return
 	}
-	if !m.Host && rm.media == nil {
+	if !s.mayOffer(code, rm, m) {
 		s.mu.Unlock()
 		problem(w, http.StatusForbidden, "Only the host can add the first video.")
 		return

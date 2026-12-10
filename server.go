@@ -504,7 +504,7 @@ func (s *watchServer) state(w http.ResponseWriter, r *http.Request, code string)
 	}
 	manage := mayReplace(rm, actor)
 	permissions := mediaPermissions{
-		Offer:  actor.Host || rm.media != nil,
+		Offer:  s.mayOffer(code, rm, actor),
 		Decide: manage && pending != nil,
 		Cancel: pending != nil && pending.owner == actor.ID,
 		Remove: manage && rm.media != nil,

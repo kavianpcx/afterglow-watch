@@ -77,7 +77,8 @@ async function position(host, guest, target) {
     assert.equal(await host.evaluate(() => navigator.clipboard.readText()), origin);
     assert.ok((await ax.cookies()).some(c => c.name === 'afterglow_session' && c.secure && c.httpOnly));
     assert.ok((await bx.cookies()).some(c => c.name === 'afterglow_session' && c.secure && c.httpOnly));
-    await expect(guest.getByRole('button', { name: 'Choose video' })).toBeHidden();
+    if (mode === 'shared') await expect(guest.getByRole('button', { name: 'Choose video' })).toBeHidden();
+    else await expect(guest.getByRole('button', { name: 'Choose video' })).toBeVisible();
 
     // Real File input, not a forged upload API. Observe the guest media
     // element's own range request, separately from the known-slice probe.
