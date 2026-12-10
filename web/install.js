@@ -9,7 +9,6 @@
   const repoPath = legacyAndroid ? 'kavianpcx/afterglow-watch' : 'kavianpcx/lanowatch';
   const repo = 'https://github.com/' + repoPath;
   const releases = repo + '/releases';
-  const current = '0.3.0';
   const version = /^v?(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/;
   let dialog;
   function showUpdateDialog() {
@@ -24,28 +23,49 @@
     const status = dialog.querySelector('[data-update-status]');
     const link = dialog.querySelector('a');
     link.href = releases;
-    status.textContent = 'Installed: v' + current + '. Checking GitHub…';
+    status.textContent = 'Checking this server and GitHub…';
     dialog.showModal();
     const timeout = new AbortController();
     const timer = setTimeout(() => timeout.abort(), 5000);
-    fetch('https://api.github.com/repos/' + repoPath + '/releases/latest',
-      {credentials:'omit', referrerPolicy:'no-referrer', signal:timeout.signal})
-      .then(async r => {
-        if (!r.ok) throw new Error('release unavailable');
-        const result = await r.json();
-        if (result.draft || result.prerelease || typeof result.tag_name !== 'string') throw new Error('invalid release');
-        const remote = result.tag_name.match(version);
-        if (!remote) throw new Error('unknown release format');
-        const installed = current.match(version);
-        let cmp = 0;
-        for (let i=1; i<=3 && cmp === 0; i++) cmp = Number(remote[i]) - Number(installed[i]);
-        if (cmp > 0) {
-          status.textContent = 'v' + remote.slice(1).join('.') + ' is available. The server administrator installs it; the client updates when you reopen the app.';
-          link.href = releases + '/tag/v' + remote.slice(1).join('.');
-        } else status.textContent = 'You’re running the latest stable version (v' + current + ').';
-      })
-      .catch(() => { status.textContent = 'I couldn’t check the latest release. You can open GitHub Releases to check manually.'; })
-      .finally(() => clearTimeout(timer));
+    checkVersion(status, link, timeout.signal).finally(() => clearTimeout(timer));
+  }
+
+  async function checkVersion(status, link, signal) {
+    let current, installed;
+    try {
+      const config = await fetch('/api/config', {cache:'no-store', signal});
+      if (!config.ok) throw new Error('server unavailable');
+      const data = await config.json();
+      installed = typeof data.version === 'string' && data.version.match(version);
+      if (!installed) throw new Error('unknown server version');
+      current = installed.slice(1).join('.');
+      status.textContent = 'Server: v' + current + '. Checking GitHub…';
+    } catch {
+      status.textContent = 'I couldn’t read this server’s version. You can open GitHub Releases to check manually.';
+      return;
+    }
+    try {
+      const reply = await fetch('https://api.github.com/repos/' + repoPath + '/releases/latest',
+        {credentials:'omit', referrerPolicy:'no-referrer', signal});
+      if (!reply.ok) throw new Error('release unavailable');
+      const result = await reply.json();
+      if (result.draft || result.prerelease || typeof result.tag_name !== 'string') throw new Error('invalid release');
+      const remote = result.tag_name.match(version);
+      if (!remote) throw new Error('unknown release format');
+      let cmp = 0;
+      for (let i=1; i<=3 && cmp === 0; i++) cmp = Number(remote[i]) - Number(installed[i]);
+      const latest = remote.slice(1).join('.');
+      if (cmp > 0) {
+        status.textContent = 'Server: v' + current + '. v' + latest + ' is available. The server administrator installs it. Reconnect to load the updated player.';
+        link.href = releases + '/tag/v' + latest;
+      } else if (cmp < 0) {
+        status.textContent = 'Server: v' + current + '. Latest stable GitHub release: v' + latest + '.';
+      } else {
+        status.textContent = 'Server: v' + current + '. You’re running the latest stable version.';
+      }
+    } catch {
+      status.textContent = 'Server: v' + current + '. I couldn’t check the latest release. You can open GitHub Releases to check manually.';
+    }
   }
   window.addEventListener('afterglow:updates', showUpdateDialog);
 })();

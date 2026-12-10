@@ -43,7 +43,7 @@ const (
 	maxPosition   = 48 * 60 * 60
 )
 
-var version = "0.3.2"
+var version = "0.3.3"
 
 var roomEncoding = base32.StdEncoding.WithPadding(base32.NoPadding)
 
