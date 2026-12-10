@@ -1,0 +1,113 @@
+name: Publish verified Lanowatch server 0.3.3
+on:
+  push:
+    branches: [publish/lanowatch-v0.3.3]
+    paths: [.github/workflows/publish-lanowatch-033.yml]
+permissions:
+  actions: read
+  contents: write
+concurrency: lanowatch-server-publication
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CANDIDATE: e5d376e8aa29ddc701051552f06d559f175550b4
+      MAIN_BEFORE: 34589ef675218876a6847ba705d1291f2af09f9b
+      STAGE_RUN: '48554042340'
+      STAGE_HEAD: 39ec514d3339c8b4242de1fa3ce1538c52c7dc29
+      WINDOWS_RUN: '48554310107'
+      WINDOWS_HEAD: 3a3b71d79ef1172bef780d5b5b8a6966add59726
+      ARTIFACT_ID: '16408692672'
+      ARTIFACT_SHA: 05356133f93deac7c5d5e48748570235c09860beedd857ae958eacff45fdd137
+      BINARY_SHA: 9c61e47882f498fd8dd472fbe18f0bc9b925e299f3ad57024e40e4ed980d27fd
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: e5d376e8aa29ddc701051552f06d559f175550b4
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Gate exact source, tests and staged release bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          git merge-base --is-ancestor "$MAIN_BEFORE" "$CANDIDATE"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$MAIN_BEFORE"
+          gh api "repos/$repo/actions/runs/$STAGE_RUN" | jq -e --arg sha "$STAGE_HEAD" '.head_sha == $sha and .conclusion == "success"'
+          for i in $(seq 1 36); do
+            gh api "repos/$repo/actions/runs/$WINDOWS_RUN" > windows.json
+            jq -e --arg sha "$WINDOWS_HEAD" '.head_sha == $sha' windows.json
+            if jq -e '.status == "completed"' windows.json >/dev/null; then break; fi
+            sleep 7
+          done
+          jq -e '.status == "completed" and .conclusion == "success"' windows.json
+          gh api "repos/$repo/actions/artifacts/$ARTIFACT_ID" | jq -e --arg name lanowatch-033-tested-linux --arg digest "sha256:$ARTIFACT_SHA" --argjson run "$STAGE_RUN" --arg head "$STAGE_HEAD" '.name == $name and .digest == $digest and .expired == false and .workflow_run.id == $run and .workflow_run.head_sha == $head'
+          gh api "repos/$repo/actions/artifacts/$ARTIFACT_ID/zip" > from-stage.zip
+          printf '%s  from-stage.zip\n' "$ARTIFACT_SHA" | sha256sum --strict -c -
+          mkdir pub
+          python3 - <<'PY'
+          from pathlib import Path, PurePosixPath
+          from zipfile import ZipFile
+          from shutil import copyfileobj
+          expected = ('lanowatch-server-v0.3.3-linux-amd64.tar.gz', 'LANOWATCH-SHA256SUMS.txt', 'verified-binary.sha256')
+          with ZipFile('from-stage.zip') as archive:
+              for name in expected:
+                  hits = [entry for entry in archive.infolist() if not entry.is_dir() and PurePosixPath(entry.filename).name == name]
+                  assert len(hits) == 1, (name,hits)
+                  with archive.open(hits[0]) as src, open(Path('pub',name), 'xb') as dst:
+                      copyfileobj(src,dst)
+          PY
+          (cd pub && sha256sum --strict -c LANOWATCH-SHA256SUMS.txt)
+          tar -xOzf pub/lanowatch-server-v0.3.3-linux-amd64.tar.gz ./lanowatch > lanowatch
+          printf '%s  lanowatch\n' "$BINARY_SHA" | sha256sum --strict -c -
+          printf '%s  lanowatch\n' "$BINARY_SHA" | cmp - pub/verified-binary.sha256
+          chmod 755 lanowatch
+          test "$(./lanowatch --version)" = 0.3.3
+          grep -F "$BINARY_SHA" scripts/setup-managed-https.sh scripts/setup-server.sh
+          cmp README.md <(tar -xOzf pub/lanowatch-server-v0.3.3-linux-amd64.tar.gz ./README.md)
+          rm pub/verified-binary.sha256
+      - name: Verify the draft artifact digests, then publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo="$GITHUB_REPOSITORY"
+          tag=v0.3.3
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$MAIN_BEFORE"
+          test -z "$(gh api "repos/$repo/git/matching-refs/tags/$tag" -q '.[]|.ref')"
+          test "$(gh api "repos/$repo/releases?per_page=100" | jq --arg tag "$tag" 'any(.[];.tag_name == $tag)')" = false
+          gh release create "$tag" pub/* --draft --latest=false --target "$CANDIDATE" --title "Lanowatch server 0.3.3" --notes-file docs/releases/v0.3.3.md
+          rid="$(gh api "repos/$repo/releases?per_page=100" | jq -er --arg tag "$tag" '.[] | select(.tag_name == $tag and .draft and (.prerelease | not)) | .id')"
+          for i in $(seq 1 5); do
+            gh api "repos/$repo/releases/$rid/assets" > assets.json
+            if jq -e 'length == 2 and all(.[]; .state == "uploaded" and (.digest | type) == "string")' assets.json; then break; fi
+            sleep 3
+          done
+          test "$(jq length assets.json)" = 2
+          for f in pub/*; do
+            name="$(basename "$f")"
+            hash="$(sha256sum "$f" | cut -d' ' -f1)"
+            jq -e --arg name "$name" --arg sha "sha256:$hash" 'any(.[]; .name == $name and .digest == $sha and .state == "uploaded")' assets.json
+          done
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$MAIN_BEFORE"
+          gh release edit "$tag" --draft=false --latest
+          gh api "repos/$repo/releases/tags/$tag" | jq -e --arg sha "$CANDIDATE" '.draft == false and .prerelease == false and .target_commitish == $sha and (.assets | length) == 2'
+          test "$(gh api "repos/$repo/commits/$tag" -q .sha)" = "$CANDIDATE"
+      - name: Make the two-command installer use the published package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$MAIN_BEFORE"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v0.3.3"
+          mkdir public-check
+          curl --retry 4 --retry-all-errors -fsSL "$url/LANOWATCH-SHA256SUMS.txt" > public-check/LANOWATCH-SHA256SUMS.txt
+          curl --retry 4 --retry-all-errors -fsSL "$url/lanowatch-server-v0.3.3-linux-amd64.tar.gz" > public-check/lanowatch-server-v0.3.3-linux-amd64.tar.gz
+          cmp public-check/LANOWATCH-SHA256SUMS.txt pub/LANOWATCH-SHA256SUMS.txt
+          (cd public-check && sha256sum --strict -c LANOWATCH-SHA256SUMS.txt)
+          gh auth setup-git
+          git push origin HEAD:refs/heads/main
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$CANDIDATE"
