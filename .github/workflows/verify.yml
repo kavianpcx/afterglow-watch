@@ -58,6 +58,13 @@ jobs:
           trap 'kill "$p" "$shared" 2>/dev/null || true' EXIT
           curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:18125/api/config >/dev/null
           CHROMIUM="$(command -v google-chrome)" node scripts/shared-browser-test.cjs
+          tls="$(mktemp -d)"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=127.0.0.1' -addext 'subjectAltName=IP:127.0.0.1' -keyout "$tls/key.pem" -out "$tls/cert.pem"
+          staging/lanowatch --listen 127.0.0.1:18126 --public-url https://127.0.0.1:18127 --secure-cookies &
+          ip_backend=$!
+          trap 'kill "$p" "$shared" "$ip_backend" 2>/dev/null || true' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 --max-time 5 -fsS -H 'Host: 127.0.0.1:18127' http://127.0.0.1:18126/api/config >/dev/null
+          export AG_TEST_IP_BACKEND=http://127.0.0.1:18126 AG_TEST_IP_PORT=18127 AG_TEST_IP_CERT="$tls/cert.pem" AG_TEST_IP_KEY="$tls/key.pem"
           export AG_TEST_SERVER=http://127.0.0.1:18124 AG_TEST_DESKTOP="$PWD/desktop/out/Lanowatch-linux-x64/Lanowatch"
           cd desktop
           xvfb-run -a bash -c 'openbox >/tmp/afterglow-openbox.log 2>&1 & exec npm run test:native'

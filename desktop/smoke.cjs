@@ -3,6 +3,29 @@
 const { _electron: electron, expect } = require('playwright/test');
 const { resolve } = require('node:path');
 const assert = require('node:assert/strict');
+const {readFileSync}=require('node:fs');
+const {request}=require('node:http');
+const {createServer}=require('node:https');
+const {X509Certificate}=process.getBuiltinModule('node:crypto');
+async function ipFixture(){
+  if(!process.env.AG_TEST_IP_BACKEND)return null;
+  const target=new URL(process.env.AG_TEST_IP_BACKEND);
+  assert.equal(target.hostname,'127.0.0.1');
+  assert.equal(target.protocol,'http:');
+  const port=Number(process.env.AG_TEST_IP_PORT);
+  assert.ok(Number.isInteger(port)&&port>0&&port<65536);
+  const cert=readFileSync(process.env.AG_TEST_IP_CERT);
+  const server=createServer({cert,key:readFileSync(process.env.AG_TEST_IP_KEY)},(req,res)=>{
+    const up=request({hostname:target.hostname,port:target.port,path:req.url,method:req.method,headers:req.headers},out=>{
+      res.writeHead(out.statusCode,out.headers);out.pipe(res);
+    });
+    up.on('error',()=>{if(!res.headersSent)res.writeHead(502);res.end();});
+    req.pipe(up);
+  });
+  await new Promise((ok,fail)=>server.once('error',fail).listen(port,'127.0.0.1',ok));
+  return {server,origin:'https://127.0.0.1:'+port,cert:new X509Certificate(cert).fingerprint256};
+}
+
 
 (async()=>{
   const base = process.env.AG_TEST_SERVER;
@@ -11,7 +34,9 @@ const assert = require('node:assert/strict');
   const executablePath = process.env.AG_TEST_DESKTOP ? resolve(process.env.AG_TEST_DESKTOP) : undefined;
   const args = [...(process.env.AG_TEST_HEADLESS_FLAGS ? ['--disable-dev-shm-usage'] : []), ...(executablePath ? [] : ['.'])];
   const app = await electron.launch({executablePath, args, timeout:30000});
+  let fixture;
   try {
+    fixture=await ipFixture();
     const chrome = await app.firstWindow();
     await expect(chrome.getByRole('heading',{name:'Movie night starts here.'})).toBeVisible();
     if (process.env.AG_TEST_SCREENSHOT) await chrome.screenshot({path:process.env.AG_TEST_SCREENSHOT});
@@ -38,13 +63,13 @@ const assert = require('node:assert/strict');
     await chrome.getByRole('button',{name:'Connect',exact:true}).click();
     await expect(chrome.getByRole('status')).toContainText('Use HTTPS');
     const heading=page=>page.getByRole('heading',{name:'The screening room'});
-    async function openServer(address, nickname) {
+    async function openServer(address, nickname, expected=address) {
       await chrome.getByRole('textbox',{name:'Server address'}).fill(address);
       await chrome.getByRole('textbox',{name:'Display name'}).fill(nickname);
       const view = app.waitForEvent('window',{ predicate:p=>p!==chrome, timeout:30000});
       await chrome.getByRole('button',{name:'Connect',exact:true}).click();
       const page = await view;
-      await expect.poll(()=>new URL(page.url()).origin).toBe(new URL(address).origin);
+      await expect.poll(()=>new URL(page.url()).origin).toBe(new URL(expected).origin);
       const isolated = await page.evaluate(()=>({
         node:typeof require, process:typeof process, bridge:typeof window.afterglowDesktop
       }));
@@ -64,6 +89,27 @@ const assert = require('node:assert/strict');
     await expect(direct.getByRole('textbox',{name:'Room code'})).toBeHidden();
     await expect(direct.getByRole('button',{name:'Create room'})).toBeHidden();
     await changeServer(base);
+    if(fixture){
+      const bare=fixture.origin.replace(/^https:\/\//,'');
+      await chrome.getByRole('textbox',{name:'Server address'}).fill(bare);
+      await chrome.getByRole('button',{name:'Connect',exact:true}).click();
+      await expect(chrome.getByRole('status')).toContainText('certificate');
+      // Trust only this exact temporary certificate inside the test process.
+      // No app certificate validation or production flags are changed.
+      await app.evaluate(({app}, {origin,cert})=>{
+        const {X509Certificate}=process.getBuiltinModule('node:crypto');
+        app.on('certificate-error',(event,_contents,url,_error,certificate,accept)=>{
+          if(new URL(url).origin!==origin||new X509Certificate(certificate.data).fingerprint256!==cert)return;
+          event.preventDefault();accept(true);
+        });
+      },{origin:fixture.origin,cert:fixture.cert});
+      const ipPage=await openServer(bare,'IP tester',fixture.origin);
+      await expect(heading(ipPage)).toBeVisible();
+      await expect(ipPage.locator('#userLabel')).toContainText('IP tester');
+      await changeServer(fixture.origin);
+      console.log('Bare IP + explicit port opened the real server over HTTPS; the same untrusted certificate was refused first.');
+    }
+
     if(shared) {
       assert.notEqual(new URL(shared).origin,new URL(base).origin,'Direct and Shared smoke need separate origins.');
       const invitation = await openServer(shared, 'Shared host');
@@ -96,5 +142,8 @@ const assert = require('node:assert/strict');
       console.log('macOS close and activation reopened a new native launcher.');
     }
     console.log('Native window, address validation, real server connection, Direct no-code entry, renderer isolation and change-server flow passed.'+(shared?' Shared room creation and visible code also passed.':'')+(process.env.AG_TEST_NO_WM?' Maximize/minimize require an actual window manager.':' Maximize/restore/minimize also passed.'));
-  } finally {await app.close().catch(()=>{});}
+  } finally {
+    await app.close().catch(()=>{});
+    if(fixture)await new Promise(ok=>fixture.server.close(ok));
+  }
 })().catch(err=>{console.error(err);process.exitCode=1;});

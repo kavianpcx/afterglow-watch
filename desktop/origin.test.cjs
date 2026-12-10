@@ -10,6 +10,21 @@ test('accepts a pasted HTTPS origin and trusted local HTTP',()=>{
     ['http://[::1]:8080','http://[::1]:8080'], ['https://[2001:db8::1]:9001','https://[2001:db8::1]:9001']
   ]) assert.equal(serverOrigin(input),expected);
 });
+test('normalizes bare IPv4 and IPv6 addresses to HTTPS without guessing a different port',()=>{
+  for (const [input, expected] of [
+    [' 203.0.113.24 ','https://203.0.113.24'],
+    ['https://203.0.113.24/','https://203.0.113.24'],
+    ['203.0.113.24:8443','https://203.0.113.24:8443'],
+    ['127.0.0.1:18080','https://127.0.0.1:18080'],
+    ['2001:db8::1','https://[2001:db8::1]'],
+    ['[2001:db8::1]:8443','https://[2001:db8::1]:8443'],
+    ['http://127.0.0.1:18080','http://127.0.0.1:18080']
+  ]) assert.equal(serverOrigin(input),expected);
+  for(const input of ['http://203.0.113.24','203.0.113.24:0','203.0.113.24:65536','203.0.113.24:',
+    '203.0.113.24/room','203.0.113.24@evil.invalid','203.0.113.24?room=abc',
+    '0177.0.0.1','127.1','203.0.113.999','[fe80::1%25eth0]:443'])
+    assert.throws(()=>serverOrigin(input),input);
+});
 test('rejects credentials, redirects disguised as URLs, wrong schemes and public HTTP',()=>{
   for(const input of ['https://u:p@watch.example.org','https://watch.example.org/r','https://watch.example.org/?room=abc',
     'https://watch.example.org#abc','https:\\evil.example','https://watch%2eexample.org','https://foo. ex',

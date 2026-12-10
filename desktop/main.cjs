@@ -93,7 +93,12 @@ function loadServer(value, name) {
     }
   });
   wc.on('did-fail-load', (_e, code, _detail, _url, isMainFrame)=>{
-    if (loadEpoch === mine && isMainFrame && code !== -3) showError('Can’t reach the server. Check the address, network and HTTPS certificate.');
+    if (loadEpoch !== mine || !isMainFrame || code === -3) return;
+    if (code <= -200 && code >= -299) {
+      showError('The HTTPS certificate is not trusted or does not match this address. Fix HTTPS on the server before reconnecting.');
+    } else {
+      showError('Can’t reach the server. Check that Lanowatch is running and that the address and port are reachable.');
+    }
   });
   wc.on('render-process-gone', ()=>{ if(loadEpoch===mine) showError('The server view closed. Reconnect to continue.'); });
   wc.on('enter-html-full-screen', ()=>{if(loadEpoch===mine) {window.setFullScreen(true);resizeContent();}});
