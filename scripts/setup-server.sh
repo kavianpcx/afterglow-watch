@@ -31,6 +31,24 @@ for tool in curl awk sha256sum tar; do
   fi
 done
 
+valid_port() {
+  [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 ))
+}
+parse_authority() {
+  authority=${1,,}
+  authority=${authority#https://}
+  authority=${authority%/}
+  hostname=${authority%%:*}
+  public_port=443
+  if [[ $authority == *:* ]]; then
+    public_port=${authority#*:}
+    valid_port "$public_port" || { printf '%s\n' 'Port must be between 1 and 65535.' >&2; exit 1; }
+  fi
+  if [[ $public_port == 443 ]]; then authority=$hostname; fi
+  backend_port=${LANOWATCH_BACKEND_PORT:-8080}
+  valid_port "$backend_port" || { printf '%s\n' 'LANOWATCH_BACKEND_PORT must be between 1 and 65535.' >&2; exit 1; }
+}
+
 valid_public_ipv4() {
   [[ $1 =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
   local a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]}
@@ -43,16 +61,14 @@ valid_public_ipv4() {
 }
 if [[ $mode != ssh-test && $mode != download-only ]]; then
   read -rp 'Public HTTPS URL for this VPS (example: https://watch.your-domain.tld/): ' entered
-  hostname=${entered#https://}
-  hostname=${hostname%/}
-  hostname=${hostname%:443}
+  parse_authority "$entered"
   if valid_public_ipv4 "$hostname"; then
     mode=public-ip
   else
     label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
     normalized=${hostname,,}
     if [[ $mode == public-ip || ${#hostname} -gt 253 || ! $normalized =~ ^($label\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
-      printf '%s\n' 'Enter an HTTPS origin for your public DNS name or IPv4 address (no credentials, path, query, or nonstandard port).' >&2
+      printf '%s\n' 'Enter an HTTPS origin for your public DNS name or IPv4 address (no credentials, path, or query).' >&2
       exit 1
     fi
     case "$normalized" in
@@ -61,7 +77,7 @@ if [[ $mode != ssh-test && $mode != download-only ]]; then
         exit 1 ;;
     esac
   fi
-  public_url="https://$hostname/"
+  public_url="https://$authority/"
 fi
 
 base=https://github.com/kavianpcx/lanowatch/releases/download/v0.3.3
@@ -132,7 +148,7 @@ if public_config >/dev/null 2>&1; then
   (
     for attempt in 1 2 3 4 5; do
       if local_config=$(curl --noproxy '*' --proto '=http' --connect-timeout 1 --max-time 2 --max-filesize 32768 -fsS \
-          -H "Host: $hostname" http://127.0.0.1:8080/api/config 2>/dev/null) &&
+          -H "Host: $authority" "http://127.0.0.1:$backend_port/api/config" 2>/dev/null) &&
         [[ $local_config == *'"roomMode":"'"$room_mode"'"'* && $local_config == *'"serverURL":"'"$public_url"'"'* ]]; then
         if remote_config=$(public_config 2>/dev/null) && [[ $remote_config == "$local_config" ]]; then
           printf 'HTTPS connection verified: %s\n' "$public_url"
@@ -143,15 +159,20 @@ if public_config >/dev/null 2>&1; then
       sleep 1
     done
     printf '%s\n' 'Could not verify Lanowatch at that URL from the VPS. Test it from another network before sharing it.' \
-      'If it does not open there, verify that your HTTPS proxy preserves Host and forwards to 127.0.0.1:8080.' >&2
+      "If it does not open there, verify that your HTTPS proxy preserves Host and forwards to 127.0.0.1:$backend_port." >&2
   ) &
-  exec "$binary" --listen 127.0.0.1:8080 --public-url "$public_url" --secure-cookies --room-mode "$room_mode" --interactive
+  exec "$binary" --listen "127.0.0.1:$backend_port" --public-url "$public_url" --secure-cookies --room-mode "$room_mode" --interactive
 fi
 
 printf '%s\n' 'Trusted HTTPS is not reachable from this VPS yet. Lanowatch was not started.' \
   'If a proxy is already set up, check its certificate and test the address from another network.' \
-  'Otherwise configure an HTTPS proxy as shown below. This script never edits proxy files or firewalls.'
+  'This script never edits proxy files or firewalls.'
 
+if [[ $public_port != 443 ]]; then
+  printf 'Configure HTTPS on TCP %s with a trusted certificate for %s; preserve Host and forward to 127.0.0.1:%s.\n' "$public_port" "$hostname" "$backend_port"
+  printf '%s\n' 'Alternatively, use setup-managed-https.sh with LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY.'
+  exit 1
+fi
 ip_tls=''
 if [[ $mode == public-ip ]]; then
   ip_tls=$'    tls {\n        issuer acme {\n            dir https://acme-v02.api.letsencrypt.org/directory\n            profile shortlived\n        }\n    }\n'
@@ -166,7 +187,7 @@ Run sudoedit /etc/caddy/Caddyfile and add this site without removing other sites
 If $hostname is already configured, edit that site instead of adding it twice:
 
 $hostname {
-${ip_tls}    reverse_proxy 127.0.0.1:8080
+${ip_tls}    reverse_proxy 127.0.0.1:$backend_port
 }
 
 Validate and reload it:
@@ -176,10 +197,10 @@ Validate and reload it:
 
 For another HTTPS proxy, preserve Host and forward to Lanowatch on its private
 interface. A proxy in a container cannot reach a host process at 127.0.0.1.
-Do not start a second proxy on ports already in use or expose port 8080.
+Do not start a second proxy on ports already in use or expose the private backend port.
 Rerun this setup after HTTPS is ready. A 502 before Lanowatch starts is normal.
 EOF_PROXY
 printf '%s\n' 'If your HTTPS proxy is reachable from outside but not from this VPS,' \
   'start the loopback server manually and verify the HTTPS address from another network:'
-printf '  %q --listen 127.0.0.1:8080 --public-url %q --secure-cookies --room-mode direct --interactive\n' "$binary" "$public_url"
+printf '  %q --listen 127.0.0.1:%s --public-url %q --secure-cookies --room-mode direct --interactive\n' "$binary" "$backend_port" "$public_url"
 exit 1

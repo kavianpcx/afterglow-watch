@@ -10,6 +10,24 @@ readonly lanowatch_sha=9c61e47882f498fd8dd472fbe18f0bc9b925e299f3ad57024e40e4ed9
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
 
+valid_port() {
+  [[ $1 =~ ^[1-9][0-9]{0,4}$ ]] && (( $1 <= 65535 ))
+}
+parse_authority() {
+  authority=${1,,}
+  authority=${authority#https://}
+  authority=${authority%/}
+  hostname=${authority%%:*}
+  public_port=443
+  if [[ $authority == *:* ]]; then
+    public_port=${authority#*:}
+    valid_port "$public_port" || { printf '%s\n' 'Port must be between 1 and 65535.' >&2; exit 1; }
+  fi
+  if [[ $public_port == 443 ]]; then authority=$hostname; fi
+  backend_port=${LANOWATCH_BACKEND_PORT:-8080}
+  valid_port "$backend_port" || { printf '%s\n' 'LANOWATCH_BACKEND_PORT must be between 1 and 65535.' >&2; exit 1; }
+}
+
 valid_public_ipv4() {
   [[ $1 =~ ^(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})\.(0|[1-9][0-9]{0,2})$ ]] || return 1
   local a=${BASH_REMATCH[1]} b=${BASH_REMATCH[2]} c=${BASH_REMATCH[3]} d=${BASH_REMATCH[4]}
@@ -31,17 +49,24 @@ detect_public_ipv4() {
 }
 
 parse_host() {
-  local entered=${1,,} label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
-  host=${entered#https://}
-  host=${host%/}
-  host=${host%:443}
+  local label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
+  parse_authority "$1"
+  host=$hostname
+  static_tls=0
+  if [[ -n ${LANOWATCH_TLS_CERT:-} && -n ${LANOWATCH_TLS_KEY:-} ]]; then
+    static_tls=1
+  elif [[ $public_port != 443 || -n ${LANOWATCH_TLS_CERT:-} || -n ${LANOWATCH_TLS_KEY:-} ]]; then
+    die 'Provide both LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY for a custom HTTPS port.'
+  fi
+  [[ $backend_port != "$public_port" && ( $static_tls == 1 || $backend_port != 80 ) ]] ||
+    die 'The private backend and HTTPS proxy must use different ports.'
   is_ip=0
   if valid_public_ipv4 "$host"; then
     is_ip=1
     return
   fi
   [[ ${#host} -le 253 && $host =~ ^($label\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])?$ ]] ||
-    die 'Enter your public IPv4 or real domain. No http://, path, credentials, or nonstandard port.'
+    die 'Enter your public IPv4 or real domain. No http://, path, or credentials.'
   case "$host" in
     example.com|*.example.com|example.org|*.example.org|example.net|*.example.net|*.example|*.localhost|*.local|*.test|*.invalid)
       die 'Use your own domain or public IPv4, not a local name or an example.' ;;
@@ -51,11 +76,14 @@ parse_host() {
 write_caddyfile() {
   printf '{\n\tadmin off\n\tskip_install_trust\n\tservers {\n\t\tprotocols h1 h2\n\t}\n'
   if ((is_ip)); then printf '\tdefault_sni %s\n' "$host"; fi
-  printf '}\n\nhttps://%s {\n' "$host"
-  if ((is_ip)); then
+  if ((static_tls)); then printf '\tauto_https off\n'; fi
+  printf '}\n\nhttps://%s {\n' "$authority"
+  if ((static_tls)); then
+    printf '\ttls "%s/tls.crt" "%s/tls.key"\n' "${runtime:-/run/lanowatch-cert}" "${runtime:-/run/lanowatch-cert}"
+  elif ((is_ip)); then
     printf '\ttls {\n\t\tissuer acme {\n\t\t\tdir https://acme-v02.api.letsencrypt.org/directory\n\t\t\tprofile shortlived\n\t\t}\n\t}\n'
   fi
-  printf '\treverse_proxy 127.0.0.1:8080\n}\n'
+  printf '\treverse_proxy 127.0.0.1:%s\n}\n' "$backend_port"
 }
 
 prompt_setup() {
@@ -69,7 +97,7 @@ prompt_setup() {
     read -rp 'Public address (IPv4 from your VPS panel, or your domain): ' entered || die 'No address entered.'
   fi
   parse_host "$entered"
-  public_url="https://$host/"
+  public_url="https://$authority/"
   printf 'Connection URL: %s\n' "$public_url"
   printf '%s\n' '1  Direct: URL only; anyone who can reach it can join.' '2  Shared: separate rooms with invite codes.'
   read -rp 'Room mode [1/2, default 1]: ' option || option=''
@@ -113,7 +141,9 @@ if [[ ${1:-} == --print-plan && $# -eq 1 ]]; then
 fi
 if [[ ${1:-} == --help && $# -eq 1 ]]; then
   printf '%s\n' 'Usage: bash scripts/setup-managed-https.sh [--download-only]' \
-    'For a Linux x86-64 systemd VPS without an existing server on TCP 80/443/8080.'
+    'Default: use TCP 80 and 443 to obtain a trusted certificate automatically.' \
+    'Custom HTTPS: set LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY, then enter host:port (requires openssl).' \
+    'Optional: set LANOWATCH_BACKEND_PORT to a free private loopback port (default 8080).'
   exit
 fi
 mode=${1:-start}
@@ -162,13 +192,30 @@ check_hash "$install_dir/$caddy_archive" "$caddy_archive_sha" ||
   die 'Run bash scripts/setup-managed-https.sh --download-only first. Existing files will not be overwritten.'
 command -v ss >/dev/null || die 'Install iproute2 first: apt install -y iproute2'
 [[ -d /run/systemd/system ]] || die 'Managed HTTPS needs systemd. Use setup-server.sh with your existing HTTPS proxy instead.'
-listeners=$(ss -H -ltn '( sport = :80 or sport = :443 or sport = :8080 )') ||
+prompt_setup
+
+ports="sport = :$public_port or sport = :$backend_port"
+if ((!static_tls)); then ports="$ports or sport = :80"; fi
+listeners=$(ss -H -ltn "( $ports )") ||
   die 'Could not check whether the required ports are free.'
 if systemctl is-active --quiet "$unit" || [[ -n $listeners ]]; then
-  die 'TCP 80, 443, or 8080 is already in use. Nothing was stopped. Use the existing HTTPS proxy instead.'
+  die "TCP port in use ($ports), or managed Lanowatch already running. Nothing was stopped."
 fi
-
-prompt_setup
+if ((static_tls)); then
+  command -v openssl >/dev/null || die 'Install openssl to use an existing TLS certificate: apt install -y openssl'
+  [[ -f $LANOWATCH_TLS_CERT && -r $LANOWATCH_TLS_CERT &&
+     -f $LANOWATCH_TLS_KEY && -r $LANOWATCH_TLS_KEY ]] ||
+    die 'TLS certificate and key must be readable files.'
+  cert_identity=-verify_hostname
+  if ((is_ip)); then cert_identity=-verify_ip; fi
+  openssl verify -purpose sslserver "$cert_identity" "$host" \
+    -untrusted "$LANOWATCH_TLS_CERT" -- "$LANOWATCH_TLS_CERT" >/dev/null 2>&1 ||
+    die 'TLS certificate is not trusted for this hostname or IP. Supply its current full chain.'
+  cert_pub=$(openssl x509 -in "$LANOWATCH_TLS_CERT" -pubkey -noout 2>/dev/null) &&
+  key_pub=$(openssl pkey -in "$LANOWATCH_TLS_KEY" -passin pass: -pubout 2>/dev/null) &&
+  [[ -n $cert_pub && $cert_pub == "$key_pub" ]] ||
+    die 'TLS key does not match the certificate or is encrypted.'
+fi
 
 if ! getent passwd "$service_user" >/dev/null; then
   useradd --system --user-group --home-dir /nonexistent --shell /usr/sbin/nologin "$service_user"
@@ -192,6 +239,10 @@ trap 'exit 129' HUP
 chmod 755 "$runtime"
 tar -xOzf "$install_dir/$caddy_archive" caddy > "$runtime/caddy"
 chmod 755 "$runtime/caddy"
+if ((static_tls)); then
+  install -m 0640 -g "$service_user" -T -- "$LANOWATCH_TLS_CERT" "$runtime/tls.crt"
+  install -m 0640 -g "$service_user" -T -- "$LANOWATCH_TLS_KEY" "$runtime/tls.key"
+fi
 write_caddyfile > "$runtime/Caddyfile"
 systemd-run --quiet --unit="$unit" --property=Type=exec --property="User=$service_user" \
   --property="Group=$service_user" --property=AmbientCapabilities=CAP_NET_BIND_SERVICE \
@@ -201,9 +252,13 @@ systemd-run --quiet --unit="$unit" --property=Type=exec --property="User=$servic
   --setenv="XDG_DATA_HOME=$state_dir/data" --setenv="XDG_CONFIG_HOME=$state_dir/config" \
   "$runtime/caddy" run --config "$runtime/Caddyfile" --adapter caddyfile
 started=1
-printf '%s\n' 'Waiting for a trusted HTTPS certificate. The VPS must accept TCP 80 and 443.'
+if ((static_tls)); then
+  printf 'Checking the supplied HTTPS certificate on TCP %s.\n' "$public_port"
+else
+  printf '%s\n' 'Waiting for a trusted HTTPS certificate. The VPS must accept TCP 80 and 443.'
+fi
 proxy_config() {
-  curl --noproxy '*' --proto '=https' --connect-to "$host:443:127.0.0.1:443" \
+  curl --noproxy '*' --proto '=https' --connect-to "$host:$public_port:127.0.0.1:$public_port" \
     --connect-timeout 2 --max-time 3 --max-filesize 32768 -sS "$@" "${public_url}api/config"
 }
 ready=0
@@ -217,7 +272,7 @@ for ((attempt=0; attempt<36; attempt++)); do
   sleep 2
 done
 if ((!ready)); then
-  printf '%s\n' 'Could not verify an HTTPS certificate. Lanowatch was not started. Check TCP 80/443, DNS (if using a name), and proxy logs:' >&2
+  printf '%s\n' 'Could not verify an HTTPS certificate. Lanowatch was not started. Check the selected TCP port, TLS certificate, DNS (if using a name), and proxy logs:' >&2
   printf '  journalctl -u %s -n 35 --no-pager\n' "$unit" >&2
   exit 1
 fi
@@ -236,5 +291,5 @@ printf '%s\n' 'HTTPS certificate verified. Starting Lanowatch. Keep this termina
 ) &
 observer=$!
 
-runuser -u "$service_user" -- "$install_dir/lanowatch" --listen 127.0.0.1:8080 \
+runuser -u "$service_user" -- "$install_dir/lanowatch" --listen "127.0.0.1:$backend_port" \
   --public-url "$public_url" --secure-cookies --room-mode "$room_mode" --video-source-hosts "$source_hosts" --interactive

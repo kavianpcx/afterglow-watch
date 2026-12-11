@@ -198,3 +198,18 @@ To return to 0.3.2, stop 0.3.3 and run these commands in Bash. This requires the
 git -C "$HOME/lanowatch-managed" fetch --depth=1 origin d0c7083ebbce1e95361c1100f400e5ff17a0866f
 bash <(git -C "$HOME/lanowatch-managed" show FETCH_HEAD:scripts/setup-managed-https.sh)
 ```
+
+
+### Custom HTTPS port with an existing proxy
+
+Point your trusted HTTPS proxy (for example, `https://watch.your-domain.tld:8443/`)
+at a private loopback port and preserve the Host header, including the public
+port. On the VPS, as the normal SSH user, run:
+
+```bash
+LANOWATCH_BACKEND_PORT=18080 bash scripts/setup-server.sh
+```
+
+Enter the full HTTPS address, including `:8443`. Allow that public port in
+your VPS firewall and never expose the private backend port. Your proxy must
+already have a valid, unexpired certificate for that name or public IP.

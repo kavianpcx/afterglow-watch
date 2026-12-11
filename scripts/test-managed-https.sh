@@ -28,4 +28,21 @@ for invalid in '*.lanowatch.org' 'https://files.lanowatch.org' '127.0.0.1' 'file
 done
 bash "$setup" --print-caddyfile 8.8.4.4 | grep -F 'profile shortlived'
 bash "$setup" --print-caddyfile watch.lanowatch.org | grep -Fx 'https://watch.lanowatch.org {'
+if bash "$setup" --print-caddyfile watch.lanowatch.org:8443 >/dev/null 2>&1; then exit 1; fi
+if LANOWATCH_TLS_CERT=cert bash "$setup" --print-caddyfile watch.lanowatch.org:8443 >/dev/null 2>&1; then exit 1; fi
+(
+  export LANOWATCH_TLS_CERT=cert LANOWATCH_TLS_KEY=key LANOWATCH_BACKEND_PORT=18080
+  custom=$(bash "$setup" --print-caddyfile https://Watch.Lanowatch.org:8443/)
+  grep -Fx 'https://watch.lanowatch.org:8443 {' <<< "$custom"
+  grep -F 'auto_https off' <<< "$custom"
+  grep -F 'tls "/run/lanowatch-cert/tls.crt" "/run/lanowatch-cert/tls.key"' <<< "$custom"
+  grep -F 'reverse_proxy 127.0.0.1:18080' <<< "$custom"
+  ! grep -F 'issuer acme' <<< "$custom" || exit 1
+  plan=$(printf '8.8.4.4:8443\n2\n\n' | bash "$setup" --print-plan)
+  grep -Fx 'Address: https://8.8.4.4:8443/' <<< "$plan"
+  grep -Fx 'Mode: shared' <<< "$plan"
+  for invalid in 0 08443 65536 8443:443 8443/foo '8443?q' 18080; do
+    if bash "$setup" --print-caddyfile "watch.lanowatch.org:$invalid" >/dev/null 2>&1; then exit 1; fi
+  done
+)
 echo 'Managed setup checks passed.'

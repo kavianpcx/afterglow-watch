@@ -1,7 +1,7 @@
 name: Verify and package
 on:
   push:
-    branches: [main]
+    branches: [main, qa/custom-https-port]
   pull_request:
   workflow_dispatch:
 permissions:
@@ -22,6 +22,11 @@ jobs:
       - run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends ffmpeg python3-pil xvfb xauth openbox libgtk-3-0t64 libnss3 libasound2t64
+      - name: Verify managed HTTPS and custom port setup fixtures
+        run: |
+          bash -n scripts/setup-managed-https.sh
+          bash -n scripts/setup-server.sh
+          bash scripts/test-managed-https.sh
       - run: go vet ./...
       - run: go test -race ./...
       - name: Build Linux server and desktop client
