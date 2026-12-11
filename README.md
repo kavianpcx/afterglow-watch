@@ -6,7 +6,7 @@
 
 ## Host on Linux
 
-On a Debian or Ubuntu **x86-64 VPS with systemd**, run these commands as root. For automatic HTTPS certificates, allow inbound TCP **80 and 443**. If those ports are unavailable, see the custom-port option below.
+Run as root on a Debian/Ubuntu x86-64 VPS with systemd. For automatic HTTPS, open inbound TCP **80 and 443** and keep local TCP **8080** free.
 
 **1. Download once**
 
@@ -22,20 +22,9 @@ bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh" --download-only
 bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh"
 ```
 
-- Press **Enter** to accept the public IP, or type the public IP or domain you already own and pointed at this VPS.
-- Choose **1 — Direct** for one room with no code, or **2 — Shared** for rooms with codes. Use Direct only when access is restricted to people you trust.
-- Press **Enter** to skip **Trusted link hosts** if you only want file uploads. Keep the VPS terminal open and copy the full **`CONNECT URL:`** when it appears.
+Press **Enter** to accept the detected public IP, or enter your own public IP or domain. Choose **1 — Direct** (one room, no code; trusted users only) or **2 — Shared** (rooms with codes). Press **Enter** to skip link imports. Leave the terminal open and paste **`CONNECT URL`** into **Server address** in the client.
 
-**Use a different public port.** If you already have a trusted certificate and key for your public hostname or IP, start with:
-
-```bash
-LANOWATCH_TLS_CERT=/path/to/fullchain.pem LANOWATCH_TLS_KEY=/path/to/privkey.pem \
-LANOWATCH_BACKEND_PORT=18080 bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh"
-```
-
-Enter your public address with the port, e.g. `watch.your-domain.tld:8443`. Allow inbound TCP **8443** (or your chosen port). Keep the backend port private. Paste the full `https://watch.your-domain.tld:8443/` address into the client. The certificate must already be trusted; restart Lanowatch after renewing it.
-
-[Upgrades, existing proxies and keeping the server running](docs/linux-server.md)
+[Custom ports](docs/linux-server.md#custom-https-port-with-a-certificate) · [Existing proxies, upgrades and background service](docs/linux-server.md)
 
 ## Join and watch
 
@@ -52,7 +41,7 @@ Enter your public address with the port, e.g. `watch.your-domain.tld:8443`. Allo
 | Mac with Apple silicon | [Lanowatch.app preview ZIP](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.0/lanowatch-macos-arm64-preview.zip) · Extract and open the app |
 | Android | [Preview APK](https://github.com/kavianpcx/lanowatch/releases/download/v0.2.0/afterglow-client-v0.2.0-android-preview.apk) · Opens as **Afterglow Watch Preview** |
 | iPhone, iPad and browser | Open the host’s HTTPS address. No download. |
-| Linux VPS (x86-64) | [Server archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.3/lanowatch-server-v0.3.3-linux-amd64.tar.gz) · Use the server steps below |
+| Linux VPS (x86-64) | [Server archive](https://github.com/kavianpcx/lanowatch/releases/download/v0.3.3/lanowatch-server-v0.3.3-linux-amd64.tar.gz) · See [Host on Linux](#host-on-linux) |
 
 On **iPhone or iPad**, open the room URL in Safari. To keep it on your Home Screen, use **Share → Add to Home Screen** and enable **Open as Web App** if offered. [Apple’s instructions](https://support.apple.com/guide/iphone/open-as-web-app-iphea86e5236/27/ios/27)
 

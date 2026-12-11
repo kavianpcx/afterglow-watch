@@ -200,6 +200,17 @@ bash <(git -C "$HOME/lanowatch-managed" show FETCH_HEAD:scripts/setup-managed-ht
 ```
 
 
+### Custom HTTPS port with a certificate
+
+If you already have a trusted certificate and key for your public hostname or IP, start with:
+
+```bash
+LANOWATCH_TLS_CERT=/path/to/fullchain.pem LANOWATCH_TLS_KEY=/path/to/privkey.pem \
+LANOWATCH_BACKEND_PORT=18080 bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh"
+```
+
+Enter your public address with the port, e.g. `watch.your-domain.tld:8443`. Allow inbound TCP **8443** (or your chosen port). Keep the backend port private. Paste the full `https://watch.your-domain.tld:8443/` address into the client. The certificate must already be trusted; restart Lanowatch after renewing it.
+
 ### Custom HTTPS port with an existing proxy
 
 Point your trusted HTTPS proxy (for example, `https://watch.your-domain.tld:8443/`)
