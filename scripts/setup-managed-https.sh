@@ -25,7 +25,10 @@ parse_authority() {
   fi
   if [[ $public_port == 443 ]]; then authority=$hostname; fi
   backend_port=${LANOWATCH_BACKEND_PORT:-8080}
-  valid_port "$backend_port" || { printf '%s\n' 'LANOWATCH_BACKEND_PORT must be between 1 and 65535.' >&2; exit 1; }
+  # A caller's explicit backend override is never changed. If the chosen
+  # public port is the private default, move the default off that port.
+  if [[ -z ${LANOWATCH_BACKEND_PORT:-} && $public_port == 8080 ]]; then backend_port=8081; fi
+  valid_port "$backend_port" || die 'LANOWATCH_BACKEND_PORT must be between 1 and 65535.'
 }
 
 valid_public_ipv4() {
@@ -48,18 +51,31 @@ detect_public_ipv4() {
   printf '%s\n' "$candidate"
 }
 
+select_tls() {
+  local prompt=${1:-no}
+  static_tls=0
+  if [[ $public_port != 443 && $prompt == yes ]]; then
+    printf 'TCP %s uses an existing trusted HTTPS certificate; automatic issuance is not attempted.\n' "$public_port"
+    if [[ -z ${LANOWATCH_TLS_CERT:-} ]]; then
+      read -rp 'Trusted certificate full-chain PEM path: ' LANOWATCH_TLS_CERT || die 'No certificate path entered.'
+    fi
+    if [[ -z ${LANOWATCH_TLS_KEY:-} ]]; then
+      read -rp 'Matching private-key PEM path (path only, not key contents): ' LANOWATCH_TLS_KEY || die 'No key path entered.'
+    fi
+  fi
+  if [[ -n ${LANOWATCH_TLS_CERT:-} && -n ${LANOWATCH_TLS_KEY:-} ]]; then
+    static_tls=1
+  elif [[ $public_port != 443 || -n ${LANOWATCH_TLS_CERT:-} || -n ${LANOWATCH_TLS_KEY:-} ]]; then
+    die 'Provide both a trusted certificate full-chain path and its matching private-key path (LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY).'
+  fi
+  [[ $backend_port != "$public_port" && ( $static_tls == 1 || $backend_port != 80 ) ]] ||
+    die 'The private backend and public HTTPS proxy must use different ports.'
+}
+
 parse_host() {
   local label='[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?'
   parse_authority "$1"
   host=$hostname
-  static_tls=0
-  if [[ -n ${LANOWATCH_TLS_CERT:-} && -n ${LANOWATCH_TLS_KEY:-} ]]; then
-    static_tls=1
-  elif [[ $public_port != 443 || -n ${LANOWATCH_TLS_CERT:-} || -n ${LANOWATCH_TLS_KEY:-} ]]; then
-    die 'Provide both LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY for a custom HTTPS port.'
-  fi
-  [[ $backend_port != "$public_port" && ( $static_tls == 1 || $backend_port != 80 ) ]] ||
-    die 'The private backend and HTTPS proxy must use different ports.'
   is_ip=0
   if valid_public_ipv4 "$host"; then
     is_ip=1
@@ -87,7 +103,7 @@ write_caddyfile() {
 }
 
 prompt_setup() {
-  local detected entered option label entry
+  local detected entered address port option label entry
   local -a entries
   detected=$(detect_public_ipv4) || detected=''
   if [[ -n $detected ]]; then
@@ -96,7 +112,19 @@ prompt_setup() {
   else
     read -rp 'Public address (IPv4 from your VPS panel, or your domain): ' entered || die 'No address entered.'
   fi
+  # Preserve existing host:port input; otherwise choose the port separately.
+  address=${entered,,}
+  address=${address#https://}
+  address=${address%/}
   parse_host "$entered"
+  if [[ $address != *:* ]]; then
+    read -rp 'Public HTTPS TCP port [443; Enter for standard HTTPS]: ' port || die 'No port choice entered.'
+    if [[ -n $port ]]; then
+      valid_port "$port" || die 'Public HTTPS TCP port must be between 1 and 65535.'
+      parse_host "$host:$port"
+    fi
+  fi
+  select_tls yes
   public_url="https://$authority/"
   printf 'Connection URL: %s\n' "$public_url"
   printf '%s\n' '1  Direct: URL only; anyone who can reach it can join.' '2  Shared: separate rooms with invite codes.'
@@ -127,6 +155,7 @@ prompt_setup() {
 # Read-only config preview, also used to test the emitted Caddyfile.
 if [[ ${1:-} == --print-caddyfile && $# -eq 2 ]]; then
   parse_host "$2"
+  select_tls
   write_caddyfile
   exit
 fi
@@ -136,14 +165,14 @@ if [[ ${1:-} == --print-detected-ip && $# -eq 1 ]]; then
 fi
 if [[ ${1:-} == --print-plan && $# -eq 1 ]]; then
   prompt_setup
-  printf 'Address: %s\nMode: %s\nLink hosts: %s\n' "$public_url" "$room_mode" "${source_hosts:-off}"
+  printf 'Address: %s\nMode: %s\nLink hosts: %s\nPrivate backend: 127.0.0.1:%s\n' "$public_url" "$room_mode" "${source_hosts:-off}" "$backend_port"
   exit
 fi
 if [[ ${1:-} == --help && $# -eq 1 ]]; then
   printf '%s\n' 'Usage: bash scripts/setup-managed-https.sh [--download-only]' \
     'Default: use TCP 80 and 443 to obtain a trusted certificate automatically.' \
-    'Custom HTTPS: set LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY, then enter host:port (requires openssl).' \
-    'Optional: set LANOWATCH_BACKEND_PORT to a free private loopback port (default 8080).'
+    'Custom HTTPS: choose any available TCP port. Enter the trusted certificate and key paths when asked (or set LANOWATCH_TLS_CERT and LANOWATCH_TLS_KEY).' \
+    'Optional: set LANOWATCH_BACKEND_PORT to a free private loopback port (default 8080, or 8081 when the public port is 8080).'
   exit
 fi
 mode=${1:-start}

@@ -202,25 +202,33 @@ bash <(git -C "$HOME/lanowatch-managed" show FETCH_HEAD:scripts/setup-managed-ht
 
 ### Custom HTTPS port with a certificate
 
-If you already have a trusted certificate and key for your public hostname or IP, start with:
+Use the same [two commands in the README](../README.md#host-on-linux). Enter your
+hostname or public IPv4, choose a free TCP port, and supply the full-chain PEM
+and matching private-key PEM paths when prompted. The certificate must already
+be trusted for that domain or IP. This mode does not request or renew a
+certificate and does not use ports 80 or 443 unless you specifically selected
+one of them. Restart the managed server after renewing its certificate.
+Alternatively, set `LANOWATCH_TLS_CERT` and `LANOWATCH_TLS_KEY` before starting;
+`host:port` input is also accepted.
 
-```bash
-LANOWATCH_TLS_CERT=/path/to/fullchain.pem LANOWATCH_TLS_KEY=/path/to/privkey.pem \
-LANOWATCH_BACKEND_PORT=18080 bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh"
-```
-
-Enter your public address with the port, e.g. `watch.your-domain.tld:8443`. Allow inbound TCP **8443** (or your chosen port). Keep the backend port private. Paste the full `https://watch.your-domain.tld:8443/` address into the client. The certificate must already be trusted; restart Lanowatch after renewing it.
+For instance, on public TCP **9443** the client URL is
+`https://watch.your-domain.tld:9443/`. Always copy the exact **`CONNECT URL`**.
+Allow inbound TCP on the chosen port only. The backend listens on loopback,
+normally 8080 (8081 when the chosen public port is 8080); do not open it to the
+internet. If needed, set `LANOWATCH_BACKEND_PORT` to a free, different port.
+If you do not have a certificate, use the standard automatic HTTPS mode on
+80/443 or an existing trusted HTTPS proxy. Do not ignore certificate warnings.
 
 ### Custom HTTPS port with an existing proxy
 
-Point your trusted HTTPS proxy (for example, `https://watch.your-domain.tld:8443/`)
-at a private loopback port and preserve the Host header, including the public
-port. On the VPS, as the normal SSH user, run:
+Point your trusted HTTPS proxy at a private loopback port and preserve the Host
+header, including the public port. On the VPS, as the normal SSH user, run:
 
 ```bash
 LANOWATCH_BACKEND_PORT=18080 bash scripts/setup-server.sh
 ```
 
-Enter the full HTTPS address, including `:8443`. Allow that public port in
-your VPS firewall and never expose the private backend port. Your proxy must
-already have a valid, unexpired certificate for that name or public IP.
+Enter the full HTTPS address with your public port, e.g.
+`https://watch.your-domain.tld:9443/`. Allow that public port in your VPS
+firewall and never expose the private backend port. The proxy must already have
+a valid certificate for the domain or public IP.

@@ -6,7 +6,7 @@
 
 ## Host on Linux
 
-Run as root on a Debian/Ubuntu x86-64 VPS with systemd. For automatic HTTPS, open inbound TCP **80 and 443** and keep local TCP **8080** free.
+Run as root on a Debian/Ubuntu x86-64 VPS with systemd. The start command asks which public HTTPS port to use. For automatic HTTPS, allow inbound TCP **80 and 443**. If you already have a trusted certificate and key, you can choose a different port and allow **only that TCP port**. Keep the private backend port off the firewall.
 
 **1. Download once**
 
@@ -22,7 +22,10 @@ bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh" --download-only
 bash "$HOME/lanowatch-managed/scripts/setup-managed-https.sh"
 ```
 
-Press **Enter** to accept the detected public IP, or enter your own public IP or domain. Choose **1 — Direct** (one room, no code; trusted users only) or **2 — Shared** (rooms with codes). Press **Enter** to skip link imports. Leave the terminal open and paste **`CONNECT URL`** into **Server address** in the client.
+1. Accept the detected public IP or enter your public IP or domain.
+2. At **Public HTTPS TCP port**, press **Enter** for 443 or type your own free port. For a different port, enter the paths to the trusted certificate and matching private key when asked.
+3. Choose **1 — Direct** (one room, no code; trusted users only) or **2 — Shared** (rooms with codes). Press **Enter** to skip link imports.
+4. Leave the terminal open. Paste the entire **`CONNECT URL`** into **Server address** in the client, including the port if one is shown.
 
 [Custom ports](docs/linux-server.md#custom-https-port-with-a-certificate) · [Existing proxies, upgrades and background service](docs/linux-server.md)
 
